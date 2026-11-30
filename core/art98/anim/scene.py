@@ -15,6 +15,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from time import monotonic
 from typing import Self
 
+from ..actions.desktop_icon import DesktopIcon
 from ..actions.pointer import Pointer
 from ..actions.window.commands import Close
 from ..actions.window.win import Win
@@ -225,6 +226,12 @@ class Scene:
         self._section_mark: tuple[int, int] = (0, 0)
         # The wallpaper the last Set applied, and its style: see `get_state`.
         self._wallpaper: tuple[FileRef, str] | None = None
+        # Each fake icon label used since the last revert (casefolded), with its image key.
+        self._scene_icon_images: dict[str, tuple] = {}
+        # Whether this run has shown the icon list for fake icons (stock icons off), and the stock
+        # labels it deleted to do so. Both are cleared on a revert.
+        self._scene_icon_list_shown: bool = False
+        self._scene_deleted_stock: list[str] = []
 
     # ---- what a scene writes ----
 
@@ -383,6 +390,14 @@ class Scene:
                 raise UsageError(f"{prop._name()} needs an id: self.add(prop, id=...)")
             if problem := id_problem(prop.state_id):
                 raise UsageError(f"{prop._name()} id: {problem}")
+        icons = [p for p in self.props if isinstance(p, DesktopIcon)]
+        for prop in icons:
+            if prop.state_id is None:
+                raise UsageError(
+                    f"DesktopIcon {prop.label!r} needs an id: self.add(prop, id=...)"
+                )
+            if problem := id_problem(prop.state_id):
+                raise UsageError(f"DesktopIcon {prop.label!r} id: {problem}")
         colour = win32.rgb(
             self.guest.user32.GetSysColor(win32.COLOR_DESKTOP).value & 0xFFFFFF
         )
@@ -408,6 +423,10 @@ class Scene:
                 }
                 scene_get_state_desktop_state["style"] = style
             windows = [{"id": p.state_id, **p.to_state(part_files)} for p in creation]
+            if icons:
+                scene_get_state_desktop_state["icons"] = [
+                    {"id": p.state_id, **p.to_state(part_files)} for p in icons
+                ]
             dump_state(
                 {
                     "version": VERSION,
@@ -441,6 +460,9 @@ class Scene:
             self.session.revert()
         self.session.fresh = False
         self._wallpaper = None
+        self._scene_icon_images = {}
+        self._scene_icon_list_shown = False
+        self._scene_deleted_stock = []
         for prop in self.props:
             prop.forget()
         self.props.clear()
@@ -457,6 +479,11 @@ class Scene:
             raise NotFound(
                 f"no prop {window_id!r} on stage (it has {', '.join(known) or 'none'})"
             ) from None
+
+    def _stock_icons_on(self) -> bool:
+        """Whether this scene's desktop shows the stock icons: the run's parts, or the scene's own."""
+        parts = self._scene_desktop_parts or resolve_scene_desktop(self)[0]
+        return parts.icons
 
     def _start_desktop(self) -> None:
         """After a boot or a revert: the desktop the scene asked for, and a new pointer."""
@@ -664,7 +691,7 @@ class Scene:
             if prop not in self.props:
                 prop.attach(self)
                 self.props.append(prop)
-                if isinstance(prop, Win) and prop.source is not None:
+                if getattr(prop, "source", None) is not None:
                     path, data = prop.source
                     self._depend(path, hashlib.sha256(data).hexdigest())
             if id is not None:
@@ -673,9 +700,18 @@ class Scene:
     def remove(self, *props: Prop) -> None:
         """Take props off stage. For a window that means closing it, as `Close` does."""
         for prop in props:
-            close = Close(prop)
-            close.begin(self)
-            close.finish(self)
+            if not prop.removable:
+                close = Close(prop)
+                close.begin(self)
+                close.finish(self)
+                continue
+            if prop not in self.props:
+                raise UsageError(
+                    f"can't remove {type(prop).__name__}: it is not on stage"
+                )
+            prop.remove()
+            self.props.remove(prop)
+            prop.forget()
 
     def refresh_props(self) -> None:
         """Read positions back, after something other than the script moved them."""

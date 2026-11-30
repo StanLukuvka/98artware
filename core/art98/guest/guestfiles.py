@@ -75,6 +75,39 @@ def name_problem(name: str) -> str | None:
     return None
 
 
+LABEL_LIMIT = 80
+
+
+def label_problem(label: str) -> str | None:
+    """Why this can't be a desktop icon's label, or None if it can.
+
+    Folder names and the desktop list both take the label. Windows 98 shows an all-capital name
+    that fits 8.3 in a softened form ("PC" as "Pc"), so such a label is refused.
+    """
+    if len(label) > LABEL_LIMIT:
+        return f"is {len(label)} characters; a label can be at most {LABEL_LIMIT}"
+    if label[:1] in (" ", "."):
+        return "starts with a space or a dot"
+    problem = name_problem(label)
+    if problem:
+        return problem
+    if _fits_8_3_in_capitals(label):
+        return (
+            f"is all capitals and fits 8.3, so Windows 98 shows it as {label.capitalize()!r}; "
+            "use a longer name or some small letters"
+        )
+    return None
+
+
+def _fits_8_3_in_capitals(label: str) -> bool:
+    if " " in label or any(c.islower() for c in label):
+        return False
+    if not any(c.isupper() for c in label):
+        return False
+    base, _dot, extension = label.partition(".")
+    return 1 <= len(base) <= 8 and len(extension) <= 3 and "." not in extension
+
+
 def title_problem(title: str) -> str | None:
     """Why this can't be a window title on the guest command line, or None if it can."""
     if '"' in title:

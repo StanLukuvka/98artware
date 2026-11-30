@@ -53,6 +53,7 @@ Requires: none. Requirements 2.1 to 2.4. Design section 2.
   test with `zlib` and `struct`; add no binary fixtures.
 - Done when `uv run python -m pytest core/tests/test_icons.py -q` passes and a 24-bit output
   round-trips through `decode_image` to the same pixels.
+- [x] Done: the unit check and lint pass.
 
 #### Task 2: Constants and one table of guest images
 
@@ -69,6 +70,7 @@ Requires: none. Requirements 1.3, 4.1. Design sections 1, 3 and 4 (label rules).
 - `dialog.py` imports them; `Dialog.CUSTOM_ICONS = SHELL_ICONS` stays as the public name.
 - Done when `UNIT` passes, including `test_win32.py` (no constant defined twice) and
   `test_dialog.py` unchanged.
+- [x] Done: the unit check and lint pass.
 
 ### Wave 2
 
@@ -88,6 +90,7 @@ Requires: 2, and `feat/desktop-options` merged. Requirements 1.4, 1.5, 5.5. Desi
   `SHChangeNotify` (any event other than MKDIR and RMDIR fails the test). Cover each function,
   including a missing label, a lookup ignoring case, and a guest file with no icon.
 - Done when `UNIT` passes.
+- [x] Done: the unit check and lint pass.
 
 ### Wave 3
 
@@ -112,6 +115,7 @@ Requires: 1, 3. Requirements 1, 2, 3, 4, 7. Design sections 1 and 4.
   (the fake's position stays put) raising `GuestError` from `apply`, and `Teleport(icon, size=...)`
   raising `UsageError`.
 - Done when `UNIT` passes.
+- [x] Done: the unit check and lint pass.
 
 ### Wave 4
 
@@ -129,6 +133,7 @@ when the options have them off".
   never hidden and no item state is cleared; a failed first add hides the list again;
   `check_parts` is unchanged.
 - Done when `UNIT` passes.
+- [x] Done: the unit check and lint pass.
 
 #### Task 6: Icons in a state file
 
@@ -142,6 +147,7 @@ Requires: 4. Requirement 6.1, 6.2. Design section 5, "The schema".
   not supported yet" (`test_state.py:131`, `test_wallpaper_state.py:98`):
   `icons` now loads, `tray` still says later.
 - Done when `UNIT` passes.
+- [x] Done: the unit check and lint pass.
 
 ### Wave 5
 
@@ -160,6 +166,7 @@ Requires: 5, 6. Requirements 6.3 to 6.7. Design section 5.
   copies the image and loads back; an icon with no id raises; an edited image makes a capture
   stale.
 - Done when `UNIT` passes.
+- [x] Done: the unit check and lint pass.
 
 #### Task 8: Docs
 
@@ -171,6 +178,7 @@ Requires: 5, 6. Requirement 8.1. Design section 7.
 - The CHANGELOG Added bullet names `DesktopIcon` and `desktop.icons`.
 - Done when `uv run python -m pytest core/tests/test_anim_docs.py -q`
   passes and every public name is documented.
+- [x] Done: the unit check and lint pass.
 
 ### Wave 6
 
@@ -185,6 +193,7 @@ Requires: 7, 8. Requirement 8.2. Design section 6, the VM tests.
   `FLOW-PRODUCED` marker left after the final review.
 - The report says the scene-author skill (`skills/art98/SKILL.md`, Hermes plugin) needs a
   follow-up for `DesktopIcon`.
+- [x] Code part written in `core/tests/test_stage.py` (six tests, `# ---- desktop icons`). VM run: `test_stage.py` 41 passed and `test_stage_scenes.py` 2 passed on the real VM (after the fixes below). The `shortcut r . docs-check` run is still the owner's.
 
 ## Requirement coverage
 

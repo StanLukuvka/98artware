@@ -69,7 +69,8 @@ with `LVM_DELETEITEM` (by label), a fake icon shows alone on black, white label 
 
 | After the stock items are deleted | Stock items come back? |
 | --- | --- |
-| `set_colour` (the list was shown, so it stays shown) | no |
+| `set_colour` to the colour already shown (black, so nothing changes) | no |
+| `set_colour` to another colour (teal, from black) | **yes, all seven**: found by the stage test run, which `Backdrop` deletes again |
 | `SHCNE_MKDIR` for a new fake icon | no |
 | `SHCNE_RMDIR` for a removed fake icon | no |
 | Notepad opened and closed, then 5 s | no |

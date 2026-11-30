@@ -175,7 +175,9 @@ no focus box on stock (README), and the VM test checks Requirement 5.6 on both.
 
 `check_parts` does not change: it runs in `prepare_desktop`, before any fake icon exists in a
 state or a run. `set_colour` re-hides the list only when it was hidden, so a shown list stays
-shown (measured). On the stock preset nothing is deleted and the list is never hidden.
+shown (measured). A change to a different colour brings the stock items back (measured in the
+stage tests), so `Backdrop` deletes them again through `hide_stock_again`. On the stock preset
+nothing is deleted and the list is never hidden.
 
 ## 4. The prop (`core/art98/actions/desktop_icon.py`)
 

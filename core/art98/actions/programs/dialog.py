@@ -13,6 +13,9 @@ from ...guest.win32 import (
     CLOSE_POLL,
     CLOSE_TIMEOUT,
     DIALOG_CLASS,
+    NO_ICON,
+    NOT_ICON_FILE,
+    SHELL_ICONS,
     SS_ICON,
     SS_TYPEMASK,
     STM_SETICON,
@@ -22,10 +25,6 @@ from ..window.win import Win
 
 BUTTON_W, BUTTON_H, BUTTON_GAP, BOTTOM_MARGIN = 75, 23, 6, 11
 TEXT_X, RIGHT_MARGIN, LINE_H = 62, 16, 15
-NO_ICON, NOT_ICON_FILE = (
-    0,
-    1,
-)  # ExtractIconA's answers for "no icon" and "not an icon file"
 DISABLED = 0  # EnableWindow's bEnable, to grey a button
 REPAINT = 1  # MoveWindow's bRepaint
 
@@ -50,16 +49,7 @@ class Dialog(Win):
         "warning": 0x30,
         "info": 0x40,
     }
-    # Each one seen in a real box (experiments/dialog-storm/README-p1.md, dev branch).
-    CUSTOM_ICONS: ClassVar[dict[str, tuple[str, int]]] = {
-        "computer": (r"C:\WINDOWS\SYSTEM\shell32.dll", 15),
-        "printer": (r"C:\WINDOWS\SYSTEM\shell32.dll", 16),
-        "mouse": (r"C:\WINDOWS\SYSTEM\main.cpl", 0),
-        "telephone": (r"C:\WINDOWS\SYSTEM\modem.cpl", 0),
-        "cd": (r"C:\WINDOWS\SYSTEM\shell32.dll", 11),
-        "globe": (r"C:\WINDOWS\SYSTEM\shell32.dll", 13),
-        "flag": (r"C:\WINDOWS\SYSTEM\user.exe", 0),
-    }
+    CUSTOM_ICONS: ClassVar[dict[str, tuple[str, int]]] = SHELL_ICONS
     BUTTONS: ClassVar[dict[str, int]] = {
         "ok": 0,
         "okcancel": 1,

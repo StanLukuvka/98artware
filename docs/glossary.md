@@ -8,6 +8,9 @@ The words art98 uses, in plain terms. Each one links to where it is explained in
 | **VM** | The virtual machine: QEMU emulating a 1998-era PC in software, with Windows 98 SE installed on its disk. |
 | **Prepared image** | The disk `art98 up` (or `art98 setup`) builds from your own Windows 98 disc: `work/golden.qcow2`. It is made once, takes 20 to 40 minutes, and is never changed by a render. See [Part 1](setup/README.md). |
 | **`ready` snapshot** | A saved moment of the running VM, stored inside the prepared image: Windows booted, settings applied, the agent running. Every scene starts by restoring it, which takes about a second, so nothing one scene did is left for the next. See [The image](setup/image.md). |
+| **Fake icon** | An item on the desktop that a scene made with `DesktopIcon`: a folder with a `desktop.ini` that Explorer lists as an icon. See [DesktopIcon](scenes/scene-api.md#desktopicon). |
+| **Guest image** | An icon inside a file on the guest, named by the file and an index, such as `shell32.dll` index 15. |
+| **Provided image** | An `.ico` or a 32x32 `.png` on your computer that a scene gives to `DesktopIcon`. art98 converts it and copies it to the guest. |
 | **Revert** | Restoring the `ready` snapshot. Every window, process and copied file from before is gone afterwards. |
 | **VM service** | The VM running in one long-lived container, started with `art98 vm start` and stopped with `art98 vm stop`. It sits paused between renders. `art98 render` attaches to it, uses it for one render, and pauses it again. Only one render can hold it at a time; another one gets `busy`. See [The VM service](design/container.md#the-vm-service). |
 | **Container** | A Docker (or Podman) container that holds QEMU and its tools, so your machine needs only Docker, Python and ffmpeg. Built by `art98 up` from `setup/Dockerfile`. See [Container](design/container.md). |

@@ -5,6 +5,7 @@ screen pixels with y running down, because that is what Win32 speaks.
 """
 
 from ..actions.backdrop import Backdrop
+from ..actions.desktop_icon import DesktopIcon
 from ..actions.keyboard import Keys, TypeKeys, TypeWithCursor, UntypeWithCursor
 from ..actions.pointer import (
     Click,
@@ -77,6 +78,7 @@ __all__ = [
     "Click",
     "Close",
     "Desktop",
+    "DesktopIcon",
     "Dialog",
     "DoubleClick",
     "Drag",

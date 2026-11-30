@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 from art98.container import service
 from art98.desktop import Desktop
+from art98.guest import win32
 from art98.settings import load
 
 HERE = Path(__file__).resolve().parents[2]
@@ -109,10 +110,17 @@ def test_disc_insert_revert_insert(booted):
 
 
 def _pixel(session, tmp_path, x, y):
+    return _pixels(session, tmp_path, [(x, y)])[0]
+
+
+def _pixels(session, tmp_path, points):
+    """The colours at several (x, y) points, all read from one screenshot."""
     data = session.vm.screenshot(tmp_path / "px.ppm", format="ppm").read_bytes()
     head, rest = data.split(b"\n255\n", 1)
     width = int(head.split()[1])
-    return tuple(rest[(y * width + x) * 3 : (y * width + x) * 3 + 3])
+    return [
+        tuple(rest[(y * width + x) * 3 : (y * width + x) * 3 + 3]) for x, y in points
+    ]
 
 
 def test_backdrop_colour_reads_back(booted, tmp_path):
@@ -538,3 +546,213 @@ def test_no_drift(booted, tmp_path, name):
     )
     assert rec.index > 5, f"{name}: only {rec.index} frames were audited"
     assert not rec.failures, "\n".join(rec.failures[:10])
+
+
+# ---- desktop icons (docs/design: .kiro/specs/desktop-icons, section 6) ----
+
+
+def _list_items(guest):
+    from art98.desktop import desktop_items
+
+    return desktop_items(guest)
+
+
+def _focus_and_selection(guest, label):
+    """LVM_GETITEMSTATE for focus and selection: 0 when the item has neither."""
+    from art98.desktop import desktop_items, shell_windows
+
+    index = desktop_items(guest)[label.casefold()][1]
+    icons = shell_windows(guest)[2]
+    return guest.user32.SendMessageA(
+        icons,
+        win32.LVM_GETITEMSTATE,
+        index,
+        win32.LVIS_FOCUSED | win32.LVIS_SELECTED,
+    ).value
+
+
+def _label_corner(guest, label):
+    """The top left of the label's rectangle on screen, from LVM_GETITEMRECT (in shared memory)."""
+    import struct
+
+    from art98.desktop import desktop_items, shared_block, shell_windows
+    from art98.guest.protocol import Out
+
+    index = desktop_items(guest)[label.casefold()][1]
+    icons = shell_windows(guest)[2]
+    with shared_block(guest) as memory:
+        rect = struct.pack("<iiii", win32.LVIR_LABEL, 0, 0, 0)
+        guest.kernel32.RtlMoveMemory(memory, rect, 16)
+        guest.user32.SendMessageA(icons, win32.LVM_GETITEMRECT, index, memory)
+        left, top, _right, _bottom = struct.unpack(
+            "<iiii", guest.kernel32.RtlMoveMemory(Out(16), memory, 16).buffers[0]
+        )
+    return left, top
+
+
+def _state_with_icons(folder, icons, fill=(0, 128, 128), wallpaper=None):
+    """Write state.json in `folder` with the icons, and the wallpaper beside it if one is given."""
+    import hashlib
+    import json
+
+    value = {"version": 1, "desktop": {"fill_colour": list(fill), "icons": icons}}
+    if wallpaper is not None:
+        (folder / "wall.bmp").write_bytes(wallpaper)
+        value["desktop"]["wallpaper"] = {
+            "file": "wall.bmp",
+            "sha256": hashlib.sha256(wallpaper).hexdigest(),
+        }
+        value["desktop"]["style"] = "center"
+    path = folder / "state.json"
+    path.write_text(json.dumps(value), encoding="utf-8")
+    return path
+
+
+ONLY_ME = {
+    "id": "only",
+    "label": "Only Me",
+    "at": [40, 40],
+    "image": {"guest": r"C:\WINDOWS\SYSTEM\shell32.dll", "index": 15},
+}
+
+
+def test_a_named_and_a_provided_icon_are_listed_at_their_places_on_stock(
+    booted, tmp_path
+):
+    from art98.anim import Desktop, DesktopIcon
+    from art98.guest.icons import ico_from_pixels
+
+    (tmp_path / "case.ico").write_bytes(ico_from_pixels([(200, 10, 10, 255)] * 1024))
+
+    def construct(scene, seen):
+        scene.add(DesktopIcon("This PC", "computer", at=(40, 40)), id="pc")
+        scene.add(
+            DesktopIcon("My Briefcase", tmp_path / "case.ico", at=(120, 40)), id="case"
+        )
+        scene.pause(0.3)
+        seen["items"] = _list_items(scene.guest)
+
+    seen = _run(booted, tmp_path, Desktop("stock"), construct)
+    assert seen["items"]["this pc"][2:] == (40, 40)
+    assert seen["items"]["my briefcase"][2:] == (120, 40)
+
+
+def test_on_blank_the_only_item_is_the_fake_icon_after_a_colour_a_window_and_another_icon(
+    booted, tmp_path
+):
+    from art98.anim import Backdrop, Desktop, DesktopIcon, Notepad
+
+    def construct(scene, seen):
+        scene.add(DesktopIcon("Only Me", "computer", at=(40, 40)), id="only")
+        scene.play(Backdrop((0, 128, 128)))
+        pad = Notepad()
+        scene.add(pad, id="pad")
+        scene.pause(0.3)
+        scene.remove(pad)
+        second = DesktopIcon("Second", "printer", at=(120, 40))
+        scene.add(second, id="second")
+        scene.remove(second)
+        scene.pause(0.3)
+        seen["labels"] = sorted(_list_items(scene.guest))
+
+    seen = _run(booted, tmp_path, Desktop("blank"), construct)
+    assert seen["labels"] == ["only me"]
+
+
+@pytest.mark.parametrize("name", ["stock", "blank"])
+def test_no_fake_icon_has_a_focus_box_or_a_selection(booted, tmp_path, name):
+    from art98.anim import Desktop, DesktopIcon
+
+    def construct(scene, seen):
+        scene.add(DesktopIcon("Focus Test", "computer", at=(40, 40)), id="focus")
+        scene.pause(0.3)
+        seen["state"] = _focus_and_selection(scene.guest, "Focus Test")
+
+    seen = _run(booted, tmp_path, Desktop(name), construct)
+    assert seen["state"] == 0
+
+
+def test_on_blank_a_wallpaper_state_keeps_the_stock_icons_away_and_the_label_shows_the_colour(
+    booted, tmp_path
+):
+    from art98.anim import Backdrop, Desktop, DesktopIcon
+
+    path = _state_with_icons(tmp_path, [ONLY_ME], wallpaper=_wall_bmp(64, 64))
+
+    def construct(scene, seen):
+        scene.add(DesktopIcon("Start", "printer", at=(200, 200)), id="start")
+        scene.play(Backdrop((0, 128, 128)))
+        scene.set_state(path)
+        scene.pause(0.3)
+        seen["labels"] = sorted(_list_items(scene.guest))
+        left, top = _label_corner(scene.guest, "Only Me")
+        seen["label"], seen["desktop"] = _pixels(
+            scene.session, tmp_path, [(left + 1, top + 1), (5, 5)]
+        )
+
+    seen = _run(booted, tmp_path, Desktop("blank"), construct)
+    assert seen["labels"] == ["only me"]
+    # The label background is the desktop colour in the same frame. The screen reads
+    # the teal desktop as (0, 120, 120) (measured here), so the colour gets the same
+    # tolerance as the other screen reads.
+    assert seen["label"] == seen["desktop"]
+    assert all(abs(g - w) <= 12 for g, w in zip(seen["desktop"], (0, 128, 128)))
+
+
+def test_a_state_with_icons_at_640_by_480_shows_them_with_the_colour_behind_the_label(
+    booted, tmp_path
+):
+    import json
+
+    from art98.anim import Desktop
+
+    path = _state_with_icons(tmp_path, [ONLY_ME])
+    value = json.loads(path.read_text())
+    value["display"] = [640, 480, 16]
+    path.write_text(json.dumps(value), encoding="utf-8")
+
+    def construct(scene, seen):
+        scene.set_state(path)  # a display change runs prepare_desktop again
+        scene.pause(0.3)
+        seen["items"] = _list_items(scene.guest)
+        left, top = _label_corner(scene.guest, "Only Me")
+        seen["label"], seen["desktop"] = _pixels(
+            scene.session, tmp_path, [(left + 1, top + 1), (5, 5)]
+        )
+
+    seen = _run(booted, tmp_path, Desktop("blank"), construct)
+    assert seen["items"]["only me"][2:] == (40, 40)
+    # Same frame, same tolerance as the test above: see the note there.
+    assert seen["label"] == seen["desktop"]
+    assert all(abs(g - w) <= 12 for g, w in zip(seen["desktop"], (0, 128, 128)))
+
+
+def test_a_capture_of_icons_sets_back_to_the_same_items_at_the_same_places(
+    booted, tmp_path
+):
+    from art98.anim import Desktop, DesktopIcon
+    from art98.guest.icons import ico_from_pixels
+
+    (tmp_path / "case.ico").write_bytes(ico_from_pixels([(200, 10, 10, 255)] * 1024))
+    (tmp_path / "a").mkdir()
+
+    def construct(scene, seen):
+        scene.add(DesktopIcon("This PC", "computer", at=(40, 40)), id="pc")
+        scene.add(
+            DesktopIcon("Named Pic", tmp_path / "case.ico", at=(120, 120)), id="case"
+        )
+        scene.pause(0.3)
+        scene.get_state(tmp_path / "a" / "state.json")
+        seen["first"] = _list_items(scene.guest)
+        scene.set_state(tmp_path / "a" / "state.json")
+        scene.pause(0.3)
+        seen["again"] = _list_items(scene.guest)
+
+    seen = _run(booted, tmp_path, Desktop("stock"), construct)
+
+    def places(items):
+        return {label: entry[2:] for label, entry in items.items()}
+
+    assert places(seen["again"]) == places(seen["first"])
+    # The stock desktop lists its seven stock items too, so only the two fake ones are checked here.
+    assert {"this pc", "named pic"} <= set(seen["again"])

@@ -449,6 +449,20 @@ out, and the run copy stayed the same size over 30 renders.
 **For new work.** Prefer one module and one code path. Delete what you replace in the same change,
 and move its callers. Write a `lazy:` comment for a known shortcut, with its limit.
 
+## 20. Fake desktop icons are folders with a `desktop.ini`
+
+A `DesktopIcon` is a folder on the guest's desktop named for its label, with a hidden `desktop.ini`
+that names its image. Explorer lists the folder as an item and draws no shortcut arrow. The probes
+(`experiments/desktop-icons/README.md`, run on the real image) settled it:
+
+- A `.url` file with the same image shows the shortcut arrow. A folder does not.
+- `SHCNE_MKDIR` shows the item at once. `SHCNE_UPDATEDIR` also brings the seven stock icons back on a
+  blank desktop, so art98 never sends it, nor `SHCNE_ASSOCCHANGED`.
+- Explorer keeps the first image a label had, so a label keeps its image until a revert. Art98 gives a
+  new provided image a new guest path, so the icon cache doesn't show the old picture.
+
+A window drawn over the desktop would have to imitate Explorer's look, and a folder does not.
+
 ## Not built, on purpose or not yet
 
 | Idea | Status |

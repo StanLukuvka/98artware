@@ -64,6 +64,13 @@ there breaks the rule. A new exemption needs its row and the page that documents
 | `tray_hwnd` | The tray's window handle | `int` |
 | `progman_hwnd` | The Progman (desktop) window's handle | `int` |
 | `icons_hwnd` | The desktop icon list's window handle | `int` |
+| `icon_label` | A fake desktop icon's label: its text and its folder's name | `str` |
+| `icon_items` | The desktop list from `desktop_items`, keyed by label ignoring case | `dict` |
+| `icon_file` | A guest file an icon comes from: a DLL, or a converted ICO | `str` |
+| `icon_index` | The index of an icon in its guest file | `int` |
+| `icon_images` | The image each fake icon label used in this run, by label, cleared on a revert | `dict` |
+| `icon_list_shown` | Whether this run has shown the desktop icon list for fake icons | `bool` |
+| `deleted_stock` | The stock icon labels deleted for fake icons in this run, cleared on a revert | `list` |
 
 ## Left alone
 

@@ -31,6 +31,7 @@ VK_BACK = 8
 SC_MINIMIZE, SC_MAXIMIZE, SC_RESTORE = 0xF020, 0xF030, 0xF120
 # ShowWindow
 SW_HIDE, SW_SHOWNA = 0, 8
+SW_SHOW = 5
 SW_SHOWMINNOACTIVE, SW_MAXIMIZE = 7, 3
 # SetWindowPos
 HWND_TOP = 0
@@ -104,6 +105,40 @@ DISP_CHANGE_RESTART = 1  # the mode is only taken at the next boot
 DISPLAY_SIZES = ((640, 480), (800, 600), (1024, 768), (1280, 1024))  # the Cirrus modes
 DEVMODE_SIZE = 156
 DM_BITSPERPEL, DM_PELSWIDTH, DM_PELSHEIGHT = 0x00040000, 0x00080000, 0x00100000
+# desktop icons: the list view (SysListView32), folders and shell notices, shared memory
+LVM_GETITEMCOUNT, LVM_DELETEITEM = 0x1004, 0x1008
+LVM_SETITEMPOSITION, LVM_GETITEMPOSITION = 0x100F, 0x1010
+LVM_SETITEMSTATE, LVM_GETITEMSTATE, LVM_GETITEMTEXTA = 0x102B, 0x102C, 0x102D
+LVM_GETITEMRECT = 0x100E
+LVIR_LABEL = 2  # LVM_GETITEMRECT's rectangle: the label, not the icon
+LVIF_TEXT, LVIF_STATE = 0x0001, 0x0008
+LVIS_FOCUSED, LVIS_SELECTED = 0x0001, 0x0002
+SHCNE_MKDIR, SHCNE_RMDIR = 0x00000008, 0x00000010
+SHCNF_PATHA, SHCNF_FLUSH = 0x0001, 0x1000
+FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM = 0x0002, 0x0004
+MEM_COMMIT, MEM_RESERVE, MEM_RELEASE = 0x1000, 0x2000, 0x8000
+PAGE_READWRITE = 0x0004
+VA_SHARED = 0x08000000  # VirtualAlloc: memory every process can reach
+DESKTOP_FOLDER = r"C:\WINDOWS\DESKTOP"
+ICON_TIMEOUT = 5.0  # seconds for a fake desktop icon to appear or to go
+# Each one seen in a real box (experiments/dialog-storm/README-p1.md, dev branch). All seven
+# were also measured as desktop icon images (experiments/desktop-icons/README.md).
+SHELL_ICONS = {
+    "computer": (r"C:\WINDOWS\SYSTEM\shell32.dll", 15),
+    "printer": (r"C:\WINDOWS\SYSTEM\shell32.dll", 16),
+    "mouse": (r"C:\WINDOWS\SYSTEM\main.cpl", 0),
+    "telephone": (r"C:\WINDOWS\SYSTEM\modem.cpl", 0),
+    "cd": (r"C:\WINDOWS\SYSTEM\shell32.dll", 11),
+    "globe": (r"C:\WINDOWS\SYSTEM\shell32.dll", 13),
+    "flag": (r"C:\WINDOWS\SYSTEM\user.exe", 0),
+}
+# ExtractIconA's answers for "no icon" and "not an icon file"
+NO_ICON, NOT_ICON_FILE = 0, 1
+
+
+def lparam_xy(x: int, y: int) -> int:
+    """MAKELPARAM(x, y): two 16-bit coordinates in one lParam, y in the high word."""
+    return (y & 0xFFFF) << 16 | (x & 0xFFFF)
 
 
 def colourref(rgb) -> int:

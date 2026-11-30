@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from ..base.animation import Instant
 from ..desktop import resolve_colour, set_colour
+from .desktop_icon import hide_stock_again
 
 
 class Backdrop(Instant):
@@ -19,3 +20,4 @@ class Backdrop(Instant):
 
     def act(self) -> None:
         set_colour(self.scene.guest, self.rgb)
+        hide_stock_again(self.scene)

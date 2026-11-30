@@ -67,9 +67,8 @@ memory byte for byte, audio, running on real hardware, and moving frame capture 
 - A window `id` is ASCII letters, digits, `_` and `-`, because a capture uses it as a folder name.
 
 The schema starts small, with display, windows and pointer. Other fields join once they pass
-their tests. `show` is `normal`, `minimized` or `maximized`. `desktop` has `fill_colour`, `wallpaper` and `style` (below). Desktop `icons` and
-`tray`, and a window's `focus`, are rejected as "not supported yet" (the last window is the active
-one) until they pass theirs. A window has
+their tests. `show` is `normal`, `minimized` or `maximized`. `desktop` has `fill_colour`, `wallpaper`, `style` and `icons` (below). Desktop `tray`, and a window's
+`focus`, are rejected as "not supported yet" (the last window is the active one) until they pass theirs. A window has
 `at` and the outer `size` instead of a rect, the same way `Win(at=..., size=...)` takes them.
 
 ### Desktop colour and wallpaper
@@ -238,7 +237,6 @@ Each of these needs a test on the real image before the schema is final.
 
 | Item | Risk |
 | --- | --- |
-| Icon positions | Another program owns them, and Windows 98 has refused some calls that reach into other programs' windows |
 | Tray | Adding icons is likely. Removing another program's icon is unproven |
 | Window order and focus | Taskbar order follows the order windows opened, so it may not match the JSON |
 | Opening files in more programs | Built for `picture` and `notepad` only. Elsewhere titles change, and Paint may not show the image at the expected zoom or size |
