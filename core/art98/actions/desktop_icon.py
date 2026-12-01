@@ -202,7 +202,11 @@ class DesktopIcon(Prop):
             file, index = self._guest_image
             check_guest_image(guest, file, index)
         else:
-            file = guestfiles.ensure(guest, self._ico, "ICON.ICO")
+            # The shell caches a desktop icon by file name, not folder: two images both called
+            # ICON.ICO show the first one (experiments/desktop-icons/README.md, probe_icons_6).
+            # So the name carries the image's own hash; the hash folder stays too.
+            digest = hashlib.sha256(self._ico).hexdigest()
+            file = guestfiles.ensure(guest, self._ico, f"ICON{digest[:7]}.ICO")
             index = 0
         try:
             self._show_fake_list()

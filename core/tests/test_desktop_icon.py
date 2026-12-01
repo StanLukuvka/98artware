@@ -375,8 +375,40 @@ def test_a_provided_ico_is_copied_to_the_guest_and_listed(stage, tmp_path):
     icon = DesktopIcon("Case", path, at=(12, 16))
     scene.add(icon)
     assert listed(guest, "Case")[2:] == (12, 16)
-    assert any(p.endswith(r"\ICON.ICO") for p in guest.files)
+    assert any(p.rsplit("\\", 1)[1].startswith("ICON") for p in guest.files)
     assert icon.source == (path.resolve(), path.read_bytes())
+
+
+def _icon_file(guest, label):
+    """The IconFile line of a folder's desktop.ini, as a guest path."""
+    ini = guest.files[rf"C:\WINDOWS\DESKTOP\{label}\desktop.ini"].decode("cp1252")
+    return next(
+        line.split("=", 1)[1]
+        for line in ini.splitlines()
+        if line.startswith("IconFile=")
+    )
+
+
+def test_two_provided_images_get_file_names_the_icon_cache_cannot_share(
+    stage, tmp_path
+):
+    # The shell caches a desktop icon by file name (probe_icons_6): two images both called
+    # ICON.ICO would show the first. Each name must carry its own image's hash.
+    from art98.guest.icons import guest_icon
+    from test_icons import bmp_entry, ico
+
+    scene, guest = stage
+    red = ico([(32, 32, 32, bmp_entry([(200, 10, 10, 255)] * 1024, 24))])
+    blue = ico([(32, 32, 32, bmp_entry([(10, 10, 200, 255)] * 1024, 24))])
+    (tmp_path / "red.ico").write_bytes(red)
+    (tmp_path / "blue.ico").write_bytes(blue)
+    scene.add(DesktopIcon("Red Icon", tmp_path / "red.ico", at=(12, 16)))
+    scene.add(DesktopIcon("Blue Icon", tmp_path / "blue.ico", at=(60, 16)))
+    red_file, blue_file = _icon_file(guest, "Red Icon"), _icon_file(guest, "Blue Icon")
+    assert red_file != blue_file
+    assert red_file.rsplit("\\", 1)[1] != blue_file.rsplit("\\", 1)[1]
+    assert guest.files[red_file] == guest_icon(red, "red.ico")
+    assert guest.files[blue_file] == guest_icon(blue, "blue.ico")
 
 
 def test_an_unknown_named_icon_says_which_names_there_are():

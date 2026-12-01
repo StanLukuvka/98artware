@@ -637,6 +637,39 @@ def test_a_named_and_a_provided_icon_are_listed_at_their_places_on_stock(
     assert seen["items"]["my briefcase"][2:] == (120, 40)
 
 
+def test_two_provided_images_on_screen_at_once_each_show_their_own_picture(
+    booted, tmp_path
+):
+    # Each icon's centre pixel must be its own image's colour. With one shared file name the
+    # shell showed the first image for both (experiments/desktop-icons/probe_icons_6.py).
+    from art98.anim import Desktop, DesktopIcon
+    from art98.guest.icons import ico_from_pixels
+
+    red, blue = (220, 10, 10), (10, 10, 220)
+    (tmp_path / "red.ico").write_bytes(ico_from_pixels([(*red, 255)] * 1024))
+    (tmp_path / "blue.ico").write_bytes(ico_from_pixels([(*blue, 255)] * 1024))
+
+    def construct(scene, seen):
+        scene.add(
+            DesktopIcon("Red Icon", tmp_path / "red.ico", at=(300, 100)), id="red"
+        )
+        scene.add(
+            DesktopIcon("Blue Icon", tmp_path / "blue.ico", at=(420, 100)), id="blue"
+        )
+        scene.pause(0.5)
+        seen["items"] = _list_items(scene.guest)
+        # The centre of each 32x32 image is place + 16.
+        seen["red"], seen["blue"] = _pixels(
+            scene.session, tmp_path, [(316, 116), (436, 116)]
+        )
+
+    seen = _run(booted, tmp_path, Desktop("stock"), construct)
+    assert seen["items"]["red icon"][2:] == (300, 100)
+    assert seen["items"]["blue icon"][2:] == (420, 100)
+    assert all(abs(g - w) <= 12 for g, w in zip(seen["red"], red)), seen["red"]
+    assert all(abs(g - w) <= 12 for g, w in zip(seen["blue"], blue)), seen["blue"]
+
+
 def test_on_blank_the_only_item_is_the_fake_icon_after_a_colour_a_window_and_another_icon(
     booted, tmp_path
 ):
