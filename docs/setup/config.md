@@ -158,6 +158,45 @@ A client that vanishes frees the lock in about a minute, as above. The probe tha
 setup from a second Docker container is
 [`probe_container_client.sh`](https://github.com/StanLukuvka/98artware/blob/dev/experiments/vm-service/probe_container_client.sh).
 
+## Rendering on a remote server
+
+`art98 render` can send a scene to an art98 server instead of using a local VM. It needs no VM,
+no prepared image and no ffmpeg on your machine. The server renders the scene and art98 saves
+the MP4 it returns.
+
+Write a JSON file with the server's address. `headers` is optional. A header value may contain
+`${NAME}`, which is replaced from the environment, so the secrets stay out of the file. A
+variable that is not set stops the command with an error that names it.
+
+```json
+{
+  "url": "https://artware.example.com",
+  "headers": {
+    "CF-Access-Client-Id": "${CF_ACCESS_CLIENT_ID}",
+    "CF-Access-Client-Secret": "${CF_ACCESS_CLIENT_SECRET}"
+  }
+}
+```
+
+Select it with `--remote FILE` or `ART98_REMOTE=FILE`. The option wins over the variable. With
+neither, the render is local. art98 never looks for the file by itself.
+
+```bash
+uv run art98 render scene.py MyScene --remote remote.json -o out.mp4
+```
+
+The output defaults to `<SceneClass>.mp4` when you name the class, else `<file name>.mp4`.
+art98 prints `rendering on <url> (job <id>)`, polls the job every 2 seconds, and gives up after
+900 seconds, or after `--wait S` seconds when `S` is above 0. The error names the job, which
+may still be running on the server.
+
+What it can't do:
+
+- It sends one file, the scene's own. Asset folders and state files beside it are not sent, and
+  the file must be under 512 KB.
+- `--gif`, `--section`, the `--gif-*` options and an `-o` ending in `.gif` are refused. The
+  server returns an MP4.
+
 ## See also
 
 - [Commands](cli.md#art98-vm): `vm start`, `vm stop`, `vm status`, and the errors they print.
