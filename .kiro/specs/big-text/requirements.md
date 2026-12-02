@@ -57,7 +57,7 @@ Out of scope:
   colour.
 - **Client area**: the part of a window inside its frame. The image is drawn there.
 - **Outer size**: the whole window, frame included. `Picture(size=...)` takes the outer size.
-- **Depth**: the bits per pixel of the display, 8, 16, 24 or 32.
+- **Depth**: the bits per pixel of the display, 8, 16 or 24 on this driver (24 only at 640x480; section 9).
 
 ## 5. Requirements
 
@@ -146,7 +146,7 @@ R3.2 Layout shall use each character's advance width and the font's line height.
 of a string at 1x shall equal the width Windows reports for it. That is checked on the VM
 (R9).
 
-R3.3 Every glyph mask shall be the same at depths 8, 16, 24 and 32. Glyph masks are two-colour
+R3.3 Every glyph mask shall be the same at depths 8, 16 and 24 (the driver has no 32-bit mode, section 9). Glyph masks are two-colour
 pictures, so their shape should not depend on depth. A mask made at each depth is checked on
 the VM. The colours that go with a mask come from R5, not from the capture.
 
@@ -164,15 +164,15 @@ below.
 | How the glyphs are made | Draw the text in a `Dialog`, take a QEMU screendump, cut the glyphs out by colour | Read a file made once from one capture on the user's VM | Draw with `TextOut` into a memory DC on the guest, then read the pixels back with `GetDIBits` |
 | Window shown on the guest | Yes, for a moment before the first frame | No | No |
 | Guest calls per run | One `Dialog`, one screendump, and the answer to close it | None at render time | Font, DC, bitmap, `TextOut` per string, one `GetDIBits` read back per string |
-| Cost, measured | Not measured. A screendump of 640x480 PPM is about 0.92 MB | Not measured. Reading a small file | Not measured |
+| Cost, measured (section 9) | Screendump 0.003 s, plus opening and closing a `Dialog` | Not measured. Reading a small file | 0.08 s a string, 476 to 612 bytes read back |
 | Pixel source | Windows, in the box | Windows, at bake time | Windows, in the memory DC |
 | Needs the image's fonts | The box's own font | Its baked font | The font the guest names |
 | Committed to git | No | Only if the owner allows it (open question 8) | No |
 | Main risk | A window shows on the guest (never in a frame: frames are recorded only by `frame()` and `live()`). A message box wraps long text, and a title bar cuts a long caption with an ellipsis, so the text a box can hold is limited | Licence of the bitmaps, and coverage of only the baked characters | Whether a memory DC draws the screen's glyph shapes (Not verified 5). The read back is small: a 1-bit DIB of one 13 px line of 300 px is 40 bytes a row, about 520 bytes, well inside the agent's 8192-byte buffer limit (`MAX_BLOB` in `guest/call_proxy/agent.c`) |
 | Matches the prototype | Yes, the prototype cut by colour from a capture | No | No |
 
-Recommendation: spike option C on the VM first. Use it if the buffer round trip and the 1-bit
-memory DC match the screen's glyph shapes. If C fails, use B, with the atlas built on the
+Recommendation: option C. The probe in section 10 drew both fonts off screen and matched
+Windows' on-screen glyphs pixel for pixel at depths 8, 16 and 24. Before that probe, the fallback was B, with the atlas built on the
 user's own VM on first use and cached in `work/` (open question 8). Do not use A: it is the
 only option that shows a window, and the message box and the title bar limit how much text it
 can hold. A cuts whole strings, as the prototype did, so it needs no per-glyph split.
@@ -200,7 +200,10 @@ R5.1 The image's background shall show the same colour as the window's backgroun
 border blends. `VIEW.EXE` paints its client area with `COLOR_BTNFACE` (`guest/picture_viewer/view.c`).
 The image border therefore has to match that colour at each depth.
 
-R5.2 Two sources of colour are possible, and the owner decides (open question 6):
+R5.2 Measured (section 9): neither source below works at every depth. The image's
+background grey shall come from a table by depth: (184, 184, 184) at 16 bits, (192, 192, 192)
+at 8 and 24 bits. The text below is Kiro's first draft, kept for the record. Two sources of colour were
+proposed, and the owner decides (open question 6):
 
 - the nominal system colours, read with `GetSysColor` at attach;
 - the colours captured from the 16-bit desktop in the thumbnail prototype (for example navy
@@ -297,7 +300,7 @@ VM tests (`stage` marker, releasing the VM at the end; see `CONTRIBUTING.md`):
 - Window size: the window opens at the derived outer size. `GetWindowRect` equals the expected
   rect.
 - Blend: the pixels just outside the image, inside the window, equal the image's border colour,
-  at depths 8, 16, 24 and 32.
+  at depths 8, 16 and 24 (the driver has no 32-bit mode, section 9).
 - Glyphs at 1x: at `scale=1`, the mask of each glyph matches the mask of the same text drawn by
   `Dialog` in the same font and read from a screendump. The comparison is exact.
 - Scale: at `scale=6`, the output is the 1x output with each pixel replaced by a 6 by 6 block.
@@ -400,7 +403,8 @@ Each fact below was checked by reading the file named.
 ## 8. Not verified
 
 These points are not confirmed by the code read for this spec. Each needs a probe on the VM
-before the design relies on it.
+before the design relies on it. Items 4 to 8 and 11 are now settled by the measurements in
+section 9.
 
 1. The agent's limits, checked by Claude Code in `guest/call_proxy/agent.c`: a `bytes` or
    `Out` argument is at most 8192 bytes (`MAX_BLOB`) and a request line at most 16384 characters
@@ -432,7 +436,40 @@ before the design relies on it.
     decisions were read from `docs/design/decisions.md` directly. The shell was blocked for the
     whole session, so `git status`, the branch name, and the tests were not run.
 
-## 9. Open questions for the owner
+## 9. Measured on the real image (2026-12-02)
+
+Probes by Claude Code on the prepared image, outside the repo. Host CPU pressure was some avg10
+0.00 to 0.03 throughout.
+
+- **Display modes.** The driver offers 640x480 at 4, 8, 16 and 24 bits, 800x600 and 1024x768 at
+  8 and 16 bits, and 1280x1024 at 8 bits. So a scene can run at 8, 16 or 24 bits (24 only at
+  640x480), never at 32. The 4-bit mode is refused (`DISP_CHANGE_RESTART`).
+- **Fonts.** `SPI_GETNONCLIENTMETRICS` gives MS Sans Serif, height -11, weight 400 for the message
+  font and weight 700 for the caption font.
+- **Option C works.** For each font: `CreateCompatibleDC(0)`, `CreateFontIndirectA` with the
+  LOGFONT from the metrics, `CreateBitmap(w, h, 1, 1, 0)`, `PatBlt` WHITENESS, `TextOutA`, then
+  `GetDIBits` with a 1-bit top-down BITMAPINFO, after the bitmap is selected out. With
+  "art98 - real Windows 98, scripted in Python!", the ink mask matched the same text in a
+  `Dialog`'s message area (regular) and title bar (bold) **exactly**, 203x11 and 247x11 pixels,
+  at depths 8, 16 and 24. Each string took about 0.08 s and 476 to 612 bytes, one call each.
+  `GetTextExtentPoint32A` gave 205x13 and 250x13 (advance width, line height).
+- **Window frame.** `AdjustWindowRectEx(WS_OVERLAPPEDWINDOW)` adds (8, 27) at every depth, and a
+  `Picture` opened at outer size (200, 150) has a client area of (192, 123). That matches. The
+  prototype's (20, 32) left a grey margin of 12 by 5 pixels around the image.
+- **Blend.** A screendump of VIEW.EXE's `COLOR_BTNFACE` brush shows 184 at 16 bits and 192 at 8
+  and 24 bits. A 24-bit BMP filled with 192 shows as 192 at 16 bits, so it does **not** blend
+  there. A BMP filled with 184 blends at 16 and 8 bits but not at 24. So the grey depends on the
+  depth (R5.2). At 16 bits `GetPixel` disagrees with the screendump (brush 192, BMP 192 read as
+  200). Checks must use the screendump, which is what the video records.
+- **End to end.** A sketch built both styles from option C glyphs: "art98" at 6x (bold, white on
+  navy) or 7x (regular, black), plus a 2x subtitle, as a hand-written 24-bit BMP of 360x136 or
+  360x121 pixels (131 to 147 KB). It was shown in a `Picture` at the BMP size plus (8, 27) plus a
+  12 by 6 margin. At 8, 16 and 24 bits: every image pixel came out as one colour per BMP colour
+  (0 pixels off), and the margin blended. Building the BMP took 0.16 s. `add` took 1.1 to 1.45 s,
+  mostly sending the file. At 16 bits, white 255 shows as 248 and navy 128 stays 128 in the image,
+  unlike the real title bar (0, 0, 120). Only the grey has to blend.
+
+## 10. Open questions for the owner
 
 1. **Pixel rule.** The output scales Windows' own 1x pixels, and Python places them. That is a
     reading of decision 1 that the owner should accept, since decision 1 says Python never
@@ -453,15 +490,14 @@ before the design relies on it.
    prototype used 12 pixels of padding and a band 3 pixels above and below the text. These
    numbers are a starting point. *Recommended:* the owner confirms the look, and the design
    records the values as constants.
-6. **Colours.** Read the system colours with `GetSysColor` at attach, so the border blends at
-   every depth. Accept no colour arguments. *Recommended:* yes. The captured 16-bit values
-   would then be used only if a depth shows a mismatch.
-7. **Glyph source.** Spike option C on the VM first. Use B, built on the user's VM, if C fails.
-   Do not use A. *Recommended:* the owner accepts that order, or picks one option now.
+6. **Colours.** No colour arguments. The grey comes from a table by depth, as measured (section
+   9): 184 at 16 bits, 192 at 8 and 24 bits. `GetSysColor` alone does not blend at 16 bits.
+   *Recommended:* yes, with a VM test at each of the three depths.
+7. **Glyph source.** Option C, off-screen GDI, now measured to match Windows' own glyphs exactly
+   (section 9). *Recommended:* C. B and A are not needed.
 8. **Committing glyph bitmaps.** AGENTS.md keeps anything from the installed Windows 98 out of
-   git, and MS Sans Serif is Microsoft's font. *Recommended:* do not commit the glyph bitmaps.
-   Build the atlas on the user's VM on first use, and cache it in `work/`, which is gitignored
-   and already holds the Windows image.
+   git, and MS Sans Serif is Microsoft's font. *Recommended:* do not commit glyph bitmaps. With
+   option C there are none to commit, because the glyphs are drawn on the guest at each run.
 9. **Default title.** The title defaults to `text`, with `title=` to override. *Recommended:*
    yes.
 10. **No size argument.** The outer size comes from the text and the frame, and there is no
@@ -475,10 +511,11 @@ before the design relies on it.
 13. **Scale limit.** No fixed maximum. The work-area check is the only limit. *Recommended:*
     yes.
 14. **Sending the image.** A generated BMP goes down the serial line, as `Picture` does today,
-    unless it is large. Decision 15 puts large files on the CD. *Recommended:* measure the send
-    time for a real image first. Use the CD route only if a send takes more than about a second.
+    unless it is large. Decision 15 puts large files on the CD. *Recommended:* the serial line. Measured (section 9):
+    `add` of a 131 to 147 KB image took 1.1 to 1.45 s, on a quiet host.
 15. **A depth that doesn't blend.** If the border doesn't match at some depth, refuse that depth
-    with a `UsageError`. *Recommended:* yes, rather than show a visible border.
+    with a `UsageError`. *Recommended:* yes, rather than show a visible border. Measured: with the table in question 6,
+    all three depths blend, so none is refused.
 16. **Default position.** `at` defaults to `Picture`'s (100, 100). *Recommended:* yes, for
     consistency. A scene can move the window.
 17. **Characters.** Cover the 95 printable ASCII characters first. Add the other Windows 1252
