@@ -28,6 +28,10 @@ move, resize, cover or close a window by itself. There is no render cache, no ca
 video (zoom, crop, joining clips) is fine; drawing over the desktop from Python is not. When an
 effect needs pixels Windows can't make, leave it out and say why in [Not built yet](../scenes/README.md#not-built-yet).
 
+**The pixel rule.** Windows draws every pixel of text. Python may scale Windows' own 1x pixels into
+blocks and place them, as [BigText](../scenes/scene-api.md#bigtext) does, but it never draws a
+letter.
+
 ## 2. Software emulation, and a sync before every frame
 
 **Decision.** QEMU emulates the CPU in software (TCG). KVM is not used. Before each frame is
@@ -315,6 +319,11 @@ sent, because Windows 98's `LoadImage` can crash in 16-bit code on a cut-short f
 **For new work.** Prefer a stock program. Write a guest program of art98's own only when Windows
 98 has nothing that does the job, and keep it in `guest/` with the agent's toolchain.
 
+[BigText](../scenes/scene-api.md#bigtext) is a `Picture` too. It builds its BMP from Windows' own
+line masks in two stages. Stage 1 (`core/art98/guest/text_mask.py`) reads each line from Windows as a 1-bit
+mask, drawn off screen. Stage 2 (`core/art98/base/bigtext_image.py`) is pure Python: it scales and
+lays out the masks, and writes the BMP. See [decision 20](#20-bigtext-is-a-thin-layer-over-picture).
+
 ## 12. The blank start
 
 **Decision.** By default a scene starts on a black screen with no icons, taskbar, Start menu or
@@ -449,7 +458,26 @@ out, and the run copy stayed the same size over 30 renders.
 **For new work.** Prefer one module and one code path. Delete what you replace in the same change,
 and move its callers. Write a `lazy:` comment for a known shortcut, with its limit.
 
-## 20. Fake desktop icons are folders with a `desktop.ini`
+## 20. BigText is a thin layer over `Picture`
+
+**Decision.** [BigText](../scenes/scene-api.md#bigtext) is a `Picture` subclass. It builds one BMP at
+attach and hands it to the ordinary `Picture` path. It has no state app of its own: a saved BigText
+is a `picture` entry with the finished BMP, and it loads as a `Picture`.
+
+**Why.** A `bigtext` state app would store the text, font and scale, and rebuild the picture at load.
+That needs guest reads at every state load, and the rebuilt picture could differ from the one the
+author saw. A plain BMP is what `VIEW.EXE` already shows, so the capture holds exactly what was drawn.
+The BMP is one 1-bit image with a two-entry palette (grey 192 and black). It is the smallest option
+that blends: a 61 by 41 test gave 390 bytes, against 7,598 for a 24-bit BMP. Measured on the real image
+(2026-12-03), a 1-bit palette BMP with grey 192 blends at 8, 16 and 24 bits. At 16 bits the 192 shows as
+the window's brush colour, 184, so the picture still blends. A 1-bit palette with a depth-dependent grey
+did not blend at 16 bits, so the grey is the same at every depth.
+
+**For new work.** A new display-text object builds its image once and passes it to `Picture`. Store
+the finished picture in a state, not the recipe for it. Keep the Windows line-mask read separate from the
+pure Python layout, so the layout can be tested with no guest.
+
+## 21. Fake desktop icons are folders with a `desktop.ini`
 
 A `DesktopIcon` is a folder on the guest's desktop named for its label, with a hidden `desktop.ini`
 that names its image. Explorer lists the folder as an item and draws no shortcut arrow. The probes

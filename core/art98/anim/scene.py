@@ -232,6 +232,9 @@ class Scene:
         # labels it deleted to do so. Both are cleared on a revert.
         self._scene_icon_list_shown: bool = False
         self._scene_deleted_stock: list[str] = []
+        # The line masks of the render: BigText's stage 1 masks and the LOGFONT. Empty
+        # outside `run`: see `run` and `core/art98/guest/text_mask.py`.
+        self._line_masks: dict = {}
 
     # ---- what a scene writes ----
 
@@ -264,13 +267,16 @@ class Scene:
             warn_desktop(scene_run_desktop_notes, 2)
         self._scene_desktop = self.desktop
         self._scene_desktop_parts = scene_run_desktop_parts
+        self._line_masks = {}
         try:
             self._play(session, video)
         finally:
             self._scene_desktop = None
             self._scene_desktop_parts = None
+            self._line_masks = {}
 
     def _play(self, session, video) -> None:
+        """The body of `run`: the scene from its start to its end."""
         self.session, self.recorder = session, video
         self.sections = []
         self._earlier = []

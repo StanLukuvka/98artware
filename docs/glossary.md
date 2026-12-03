@@ -33,3 +33,6 @@ The words art98 uses, in plain terms. Each one links to where it is explained in
 | **Preset** | A named starting set of parts, `"blank"` or `"stock"`, that a `Desktop` takes, as in `Desktop("stock")`. See [Desktop options](scenes/scene-api.md#desktop-options). |
 | **Override** | A part written after a preset, as in `Desktop("stock", clock=False)`. One that sits under an off part has no effect, and art98 warns about it. See [Desktop options](scenes/scene-api.md#desktop-options). |
 | **Work folder** | `work/`: the prepared image and the files the VM service uses. It holds an installed copy of Windows, so it is never committed or shared. See [The work directory](setup/cli.md#the-work-directory). |
+| **Big text** | Windows' own text drawn at a whole-number scale in a `Picture` window, made by `BigText`. Windows draws the letters, and Python only scales their pixels. See [BigText](scenes/scene-api.md#bigtext). |
+| **Stage 1** | The part of `BigText` that asks Windows for each line of text as a 1-bit mask, drawn off screen. It is the only part of `BigText` that calls the guest. See [BigText](scenes/scene-api.md#bigtext). |
+| **Stage 2** | The part of `BigText` that is pure Python: it scales the masks, lays out the lines and writes one BMP. See [BigText](scenes/scene-api.md#bigtext). |

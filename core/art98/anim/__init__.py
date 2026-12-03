@@ -18,6 +18,7 @@ from ..actions.pointer import (
     Stroke,
 )
 from ..actions.programs import (
+    BigText,
     Dialog,
     Minesweeper,
     Notepad,
@@ -74,6 +75,7 @@ __all__ = [
     "Animation",
     "AnimationGroup",
     "Backdrop",
+    "BigText",
     "Box",
     "Click",
     "Close",

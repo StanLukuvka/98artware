@@ -4,6 +4,8 @@ import ast
 import struct
 from pathlib import Path
 
+import pytest
+from art98.errors import GuestError
 from art98.guest import win32
 from art98.guest.protocol import Out
 
@@ -62,6 +64,29 @@ def test_menu_item_rect_is_none_when_the_menu_is_closed():
     guest = Guest(Result(1, [rect]))
     assert win32.menu_item_rect(guest, 1, 2, 3) == (5, 6, 7, 8)
     assert isinstance(guest.calls[0][1][3], Out)
+
+
+def test_the_frame_size_is_the_outer_size_from_adjust_window_rect():
+    rect = struct.pack("<iiii", 0, 0, 205, 166)
+    guest = Guest(Result(1, [rect]))
+    assert win32.frame_size(guest, 189, 139) == (205, 166)
+    assert guest.calls[0][1][1] == 0x00CF0000
+
+
+def test_a_frame_size_call_that_fails_raises_guest_error():
+    with pytest.raises(GuestError, match="AdjustWindowRectEx returned 0"):
+        win32.frame_size(Guest(Result(0)), 189, 139)
+
+
+def test_the_bigtext_win32_constants_have_the_measured_values():
+    assert win32.SPI_GETNONCLIENTMETRICS == 0x0029
+    assert win32.NCM_SIZE == 340
+    assert win32.NCM_MESSAGE_FONT == 280
+    assert win32.LOGFONT_SIZE == 60
+    assert (win32.LF_HEIGHT, win32.LF_WIDTH, win32.LF_WEIGHT) == (0, 4, 16)
+    assert win32.WS_OVERLAPPEDWINDOW == 0x00CF0000
+    assert win32.WHITENESS == 0x00FF0062
+    assert win32.DIB_RGB_COLORS == 0
 
 
 ROOT = Path(__file__).resolve().parents[2]

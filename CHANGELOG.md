@@ -41,6 +41,9 @@ written for 0.2.0 needs edits; see "Changed" and "Removed".
   `clock`), and writing one of those gives a warning. The options are applied after every revert
   and survive a colour change. See [Desktop options](docs/scenes/scene-api.md#desktop-options).
 
+- `BigText`, a scene object that draws Windows' own text at a whole-number scale in a `Picture`
+  window. See [BigText](docs/scenes/scene-api.md#bigtext).
+
 ### Changed
 
 - A window now ends only through `Close`. A window that goes any other way (the X button, a menu's
