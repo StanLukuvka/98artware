@@ -71,7 +71,7 @@ every `play`, `wait` and `wait_until`, before `get_state`, and at the end of a r
   checked on the real image, or it doesn't make the claim. If there is no image to check on,
   say in the pull request which behaviour wasn't checked.
 - **Errors inherit `Art98Error`** from `core/art98/errors.py`, with the built-in base second
-  (`class X(Art98Error, ValueError)`). A mistake in what a scene passes in is a `UsageError`.
+  (`class X(Art98Error, ValueError)`). A mistake in what a scene passes in is a `UsageError`. Check an argument only when a wrong value would fail late, somewhere confusing, or not at all; AGENTS.md (Conventions) has the rule.
 - **Rejected for sections** (`docs/design/decisions.md`, section 7): a VM snapshot per section,
   replaying earlier sections muted, and replaying a log of steps. Sections start from a captured
   state.

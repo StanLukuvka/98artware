@@ -152,8 +152,12 @@ Formatting is ruff's: `uv run ruff format core setup tools`.
   Every error art98 raises on purpose inherits `Art98Error` from `art98/errors.py` (with its
   built-in base second, `class X(Art98Error, ValueError)`), which is how the CLI prints one
   `error:` line; `test_errors.py` fails on one that doesn't. A plain Python exception means
-  art98 has a bug and keeps its traceback; anything expected, including a mistake in what a
-  scene author passed in, raises an art98 error (`UsageError` for API misuse).
+  art98 has a bug and keeps its traceback, or that a scene passed an argument Python rejects at
+  once, on the author's own line. Check an argument yourself, with a `UsageError` that says what
+  to pass, only when a wrong value would otherwise fail late (after guest work starts), fail
+  somewhere confusing (deep in art98 or in a Windows call), or not fail at all (`bold="no"` is
+  truthy). Don't add a check for anything else, and don't add a shared helper for checks: each
+  one stays an inline `if ... raise UsageError(...)`.
 - Write about measured behaviour: a comment or docstring that states a Windows 98 fact says it
   was checked on the real image, or doesn't state it.
 

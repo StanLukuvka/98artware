@@ -274,6 +274,15 @@ def test_text_and_title_must_fit_in_windows_1252(guest, scene):
         box.set_message("日")
 
 
+def test_a_dialog_text_or_title_that_is_not_a_str_says_what_to_pass():
+    with pytest.raises(UsageError, match="must be a str, not int"):
+        Dialog(5)
+    with pytest.raises(UsageError, match="must be a str, not int"):
+        Dialog("x", title=5)
+    with pytest.raises(UsageError, match="must be a str, not int"):
+        Dialog("x").set_message(5)
+
+
 def test_answer_and_set_message_say_when_the_box_is_not_on_stage():
     box = Dialog("x")
     with pytest.raises(UsageError, match="not on stage"):

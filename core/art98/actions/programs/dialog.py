@@ -125,6 +125,10 @@ class Dialog(Win):
 
     @staticmethod
     def _check_text(label: str, value: str) -> None:
+        if not isinstance(value, str):
+            raise UsageError(
+                f"the box's {label} must be a str, not {type(value).__name__}"
+            )
         if bad := guestfiles.not_cp1252(value):
             raise UsageError(
                 f"the box's {label} has {bad!r}, which Windows 1252 can't hold:"
