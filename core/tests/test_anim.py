@@ -3245,3 +3245,38 @@ def test_the_solo_check_makes_no_guest_call_before_it_passes(
         with pytest.raises(UsageError):
             run_sections(scene_class, caps, guest, only="three")
         assert guest.calls == []
+
+
+def test_the_glyph_cache_is_empty_at_the_start_of_a_render(guest):
+    seen = []
+
+    class Probe(Scene):
+        def construct(self):
+            seen.append(dict(self._glyphs))
+
+    scene = Probe()
+    scene._glyphs[("stale",)] = 1  # left over from an earlier render
+    scene.run(FakeSession(guest), FakeVideo(guest))
+    assert seen == [{}]
+
+
+def test_the_glyph_cache_is_empty_after_a_render_that_finished(guest):
+    class Fills(Scene):
+        def construct(self):
+            self._glyphs[("logfont",)] = b"x" * 60
+
+    scene = Fills()
+    scene.run(FakeSession(guest), FakeVideo(guest))
+    assert scene._glyphs == {}
+
+
+def test_the_glyph_cache_is_empty_after_a_render_that_failed(guest):
+    class Fails(Scene):
+        def construct(self):
+            self._glyphs[("logfont",)] = b"x" * 60
+            raise RuntimeError("the scene broke")
+
+    scene = Fails()
+    with pytest.raises(RuntimeError, match="the scene broke"):
+        scene.run(FakeSession(guest), FakeVideo(guest))
+    assert scene._glyphs == {}

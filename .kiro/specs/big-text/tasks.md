@@ -39,7 +39,7 @@ no glyph atlas and no disk cache. No task adds anything the design does not ask 
 
 ### Wave 1: pure pieces
 
-- [ ] 1. Win32 constants and `frame_size` in `win32.py`
+- [x] 1. Win32 constants and `frame_size` in `win32.py`
   - Files: `core/art98/guest/win32.py`, `core/tests/test_win32.py`.
   - Add these names to `win32.py`, with the values from design "Win32 additions":
     `SPI_GETNONCLIENTMETRICS = 0x0029`, `NCM_SIZE = 340`, `NCM_MESSAGE_FONT = 280`,
@@ -64,7 +64,7 @@ no glyph atlas and no disk cache. No task adds anything the design does not ask 
   - Requires: none.
   - Covers: 2.5, 6.1 (frame source).
 
-- [ ] 2. `MAX_BLOB` in `protocol.py`
+- [x] 2. `MAX_BLOB` in `protocol.py`
   - Files: `core/art98/guest/protocol.py`, and the protocol test file. Use `core/tests/test_protocol.py`
     if it exists; otherwise create it. The owner's list did not confirm whether that file exists, so
     check first.
@@ -78,7 +78,7 @@ no glyph atlas and no disk cache. No task adds anything the design does not ask 
   - Requires: none.
   - Covers: 3.1 (limit), 8.1 (refusal of a line too wide, through task 4).
 
-- [ ] 3. Stage 2: `LineMask` and `make_bmp`, pure Python
+- [x] 3. Stage 2: `LineMask` and `make_bmp`, pure Python
   - Files: `core/art98/base/bigtext_image.py` (new), `core/tests/test_bigtext_image.py` (new).
   - Build what design "Data passed between stages" and "Stage 2" describe:
     - `@dataclass(frozen=True) class LineMask` with `height: int`, `rows: tuple[bytes, ...]`, and the
@@ -122,7 +122,7 @@ no glyph atlas and no disk cache. No task adds anything the design does not ask 
 
 ### Wave 2: stage 1 and the render cache
 
-- [ ] 4. Stage 1: `glyphs.py`, one line read through GDI
+- [x] 4. Stage 1: `glyphs.py`, one line read through GDI
   - Files: `core/art98/guest/glyphs.py` (new), `core/tests/test_glyphs.py` (new).
   - Depends on the names from tasks 1, 2 and 3. Import them, do not redefine them.
   - Build what design "Stage 1" describes, with these names:
@@ -163,7 +163,7 @@ no glyph atlas and no disk cache. No task adds anything the design does not ask 
   - Requires: 1, 2, 3.
   - Covers: 3.1, 3.2, 3.3, 3.4, 3.5, 7.9, 8.1 (width refusal), 8.3, 9 (stage 1 unit list).
 
-- [ ] 5. The glyph cache on `Scene`
+- [x] 5. The glyph cache on `Scene`
   - Files: `core/art98/anim/scene.py`, `core/tests/test_anim.py`.
   - Set `self._glyphs: dict = {}` in `Scene.__init__`, next to `self._wallpaper`. In `Scene.run`, set it to
     `{}` at the start, and clear it in a `finally` that wraps the whole run after the session is set, so it
@@ -180,7 +180,7 @@ no glyph atlas and no disk cache. No task adds anything the design does not ask 
 
 ### Wave 3: the class and its export
 
-- [ ] 6. `BigText` class, its checks, its attach, and its export
+- [x] 6. `BigText` class, its checks, its attach, and its export
   - Files: `core/art98/actions/programs/bigtext.py` (new), `core/art98/actions/programs/__init__.py`,
     `core/art98/anim/__init__.py`, `core/tests/test_bigtext.py` (new), `docs/scenes/scene-api.md` (one
     name line only; see the note below).
@@ -248,7 +248,7 @@ no glyph atlas and no disk cache. No task adds anything the design does not ask 
 
 ### Wave 4: the VM tests
 
-- [ ] 7. VM tests for the real image
+- [x] 7. VM tests for the real image
   - Files: `core/tests/test_stage_bigtext.py` (new).
   - Requires 6.
   - Needs: `art98 vm start` running, and a prepared image in `work/`. Run by the owner or by Claude Code,
@@ -283,7 +283,7 @@ no glyph atlas and no disk cache. No task adds anything the design does not ask 
 The docs claim the look and the measurements. Start them once task 7 has a result. Each task here
 touches a different file, so they can run in parallel.
 
-- [ ] 8. `scene-api.md`: the BigText section and the capture note
+- [x] 8. `scene-api.md`: the BigText section and the capture note
   - Files: `docs/scenes/scene-api.md`.
   - Requires 7.
   - Write the section next to `Picture`: the signature, each argument including `bold`, the font sizes,
@@ -295,7 +295,7 @@ touches a different file, so they can run in parallel.
   - Check: `uv run python -m pytest core/tests/test_anim_docs.py -q`.
   - Covers: 2.1, 7.7, 10.1, 10.2, 10.3.
 
-- [ ] 9. `decisions.md`: the pixel rule, the picture note, and Decision 2
+- [x] 9. `decisions.md`: the pixel rule, the picture note, and Decision 2
   - Files: `docs/design/decisions.md`.
   - Requires 7.
   - Section 1, "For new work": add the pixel rule (Q1): Windows draws every pixel of text, and Python may
@@ -309,14 +309,14 @@ touches a different file, so they can run in parallel.
   - Check: `uv run python -m pytest core/tests/test_anim_docs.py -q` (it checks the links).
   - Covers: 5.2 (pixel rule), 10.5.
 
-- [ ] 10. `glossary.md`: three terms
+- [x] 10. `glossary.md`: three terms
   - Files: `docs/glossary.md`.
   - Requires 7.
   - Add "big text", "stage 1" and "stage 2", in the file's existing format. Do not add "glyph atlas".
   - Check: `uv run python -m pytest core/tests/test_anim_docs.py -q`.
   - Covers: 10.4.
 
-- [ ] 11. `CHANGELOG.md`: one bullet under Unreleased
+- [x] 11. `CHANGELOG.md`: one bullet under Unreleased
   - Files: `CHANGELOG.md`.
   - Requires 7.
   - Under `## [Unreleased]`, add one bullet under `### Added`: `BigText`, a scene object that draws Windows'
@@ -328,7 +328,7 @@ touches a different file, so they can run in parallel.
 
 ### Wave 6: final check
 
-- [ ] 12. Final check
+- [x] 12. Final check
   - Files: none changed. Fix only what a failing check shows, and name that file in the report.
   - Run `UNIT` and `uv run ruff check . && uv run ruff format --check core setup tools`.
   - Run `git status`. Only the files named in tasks 1 to 11 may appear, `work/` must be untouched,

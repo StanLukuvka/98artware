@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 from art98.guest.protocol import (
+    MAX_BLOB,
     PROTOCOL_VERSION,
     FrameError,
     Out,
@@ -12,6 +13,14 @@ from art98.guest.protocol import (
     parse_values,
     unframe,
 )
+
+
+def test_the_blob_limit_is_the_agent_header_value():
+    agent = Path(__file__).resolve().parents[2] / "guest/call_proxy/agent.c"
+    if not agent.exists():
+        pytest.skip("guest/call_proxy/agent.c is not in this checkout")
+    assert MAX_BLOB == 8192
+    assert "#define MAX_BLOB 8192" in agent.read_text()
 
 
 def test_host_and_agent_speak_the_same_protocol_version():
