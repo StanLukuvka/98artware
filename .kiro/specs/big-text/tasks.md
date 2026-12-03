@@ -199,7 +199,7 @@ no glyph atlas and no disk cache. No task adds anything the design does not ask 
     - `attach(scene)` runs design "`attach(scene)`" in order: stage 1 per line through
       `glyphs.line_mask(scene.guest, scene._glyphs, line, self._font_size, self._bold)`, then
       `bigtext_image.make_bmp(masks, self._font_scale)`, then `win32.frame_size(scene.guest, *image_size)`,
-      then the work-area check, then sets `self._size`, `self.image`, `self._image_data`, `self.image_size`
+      then raises each side to `scene.space.metrics.min_track` (R6.8), then the work-area check, then sets `self._size`, `self.image`, `self._image_data`, `self.image_size`
       together, then `super().attach(scene)`. Nothing opens a window before `super().attach`.
     - The work-area check uses `scene.work_area`, and its message is the one in the design table.
     - Export `BigText` from `core/art98/actions/programs/__init__.py` and add it to `__all__` in
@@ -228,6 +228,9 @@ no glyph atlas and no disk cache. No task adds anything the design does not ask 
       `_image_data` is the BMP, `image_size` is the returned size.
     - `test_source_stays_none_so_the_scene_records_no_dependency`
     - `test_the_window_is_sized_to_the_bmp_plus_the_frame`
+    - `test_a_narrow_window_is_raised_to_the_minimum_track_size`: patch `win32.frame_size` to return
+      (56, 199) with `min_track` (112, 27); the size sent is (112, 199), and no `PlacementWarning` is
+      raised (R6.8).
     - `test_a_window_bigger_than_the_work_area_is_refused_and_no_window_opens`: patch
       `win32.frame_size` to return a size too large for the stand-in work area.
     - `test_the_apps_table_has_no_bigtext_entry`: `APPS` keys are `picture` and `notepad`.
@@ -383,6 +386,7 @@ touches a different file, so they can run in parallel.
 | 6.5 | 7 |
 | 6.6 | 6 |
 | 6.7 | 6 |
+| 6.8 | 6 |
 | 7.1 | 6, 7 |
 | 7.2 | 6 |
 | 7.3 | 6 |

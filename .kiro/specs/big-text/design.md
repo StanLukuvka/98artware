@@ -396,7 +396,9 @@ no window on the guest.
    line-width `UsageError`.
 2. `bmp, image_size = bigtext_image.make_bmp(masks, self._font_scale)`. Stage 2.
 3. `outer = win32.frame_size(scene.guest, *image_size)`: the outer size of a
-   `WS_OVERLAPPEDWINDOW` whose client area is the BMP.
+   `WS_OVERLAPPEDWINDOW` whose client area is the BMP. Then each side is raised to the minimum
+   window size: `outer = tuple(map(max, outer, scene.space.metrics.min_track))` (R6.8). No guest
+   call: calibrate already read `SM_CXMINTRACK` and `SM_CYMINTRACK`.
 4. The work-area check (see "Window size"). A `UsageError` here stops the attach.
 5. `self._size = outer`. Then `self.image = Path(BMP_NAME)`, `self._image_data = bmp`, and
    `self.image_size = image_size`, all in this one place (R7.3 step 3).
@@ -438,6 +440,11 @@ image is given, and BigText gives none. So `Scene.add` records no dependency (R7
 `user32.AdjustWindowRectEx(#16-byte rect (0, 0, width, height), WS_OVERLAPPEDWINDOW, 0, 0)`. It
 returns the rect in `buffers[0]`, and the outer size is `right - left` by `bottom - top`. A
 `0` return raises `GuestError`.
+
+Minimum size (R6.8): after `frame_size`, each side of the outer size is raised to
+`scene.space.metrics.min_track` (112 x 27 on the stock image). A narrow picture then sits centred in
+a wider client area, on VIEW.EXE's grey brush, which the BMP's grey 192 matches, and `Picture` gets a
+size inside the track limits, so it doesn't warn.
 
 Work-area check (R6.3):
 

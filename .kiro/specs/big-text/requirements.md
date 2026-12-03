@@ -342,6 +342,15 @@ R6.6 There is no fixed maximum scale (Q13). The work-area check (R6.3) is the on
 
 R6.7 The default position is `(100, 100)` (open question E), as for `Picture`.
 
+R6.8 The outer size is never smaller than Windows' minimum window size for a resizable window with a
+title bar (`SM_CXMINTRACK` x `SM_CYMINTRACK`, already read at calibrate into
+`scene.space.metrics.min_track`; 112 x 27 on the stock image). Each side is the larger of the
+picture-plus-frame size and the minimum. Without this, a one-character BigText (for example "1" at
+24 pt x 4, outer 56 px wide) makes `Picture` warn "outside track limits" on every add, and Windows
+widens the window anyway. The extra client area is VIEW.EXE's grey brush, which the 1-bit BMP's
+grey 192 matches (section 12.2), so the picture still blends and `VIEW.EXE` centres it. Found in
+the demo renders on the Oracle server, 2026-12-03 (section 12.3).
+
 ### R7. The thin layer: state, sections and attach
 
 R7.1 `add(BigText(...), id="x")` shall work as it does for a `Picture`. `get_state` shall write the
@@ -738,6 +747,13 @@ Measured on the real image by Claude Code, 2026-12-03. Kiro did not re-run these
 
   Result: stage 1 draws into a `cx` by `cy` bitmap at (0, 0), with no padding and no row crop. Each line
   is exactly `cy` rows, and lines stack at `cy` x `font_scale`. The re-measure case is gone (R3.1).
+
+### 12.3 Minimum window size (measured by Claude Code, 2026-12-03, demo renders)
+
+Demo renders on the Oracle server (16 bits, stock desktop) used a stand-in that follows the design. A
+Countdown window of "1", "2" and "3" at 24 pt x 4 needed an outer width of 56 or 96 px. `Picture` warned
+`size (56, 199) outside track limits (112, 27)..(812, 612), sending (112, 199)`, and Windows opened it 112 px
+wide. The picture was centred in the wider client area and the grey blended. This is the reason for R6.8.
 
 ## 13. Implications of the owner's decisions and the measurements
 
