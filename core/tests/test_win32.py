@@ -93,6 +93,7 @@ ROOT = Path(__file__).resolve().parents[2]
 WIN32_PREFIXES = (
     "WM_", "SW_", "SWP_", "RDW_", "SM_", "SPI_", "SPIF_", "GWL_", "WS_", "VK_", "MF_",
     "SC_", "EM_", "STM_", "SS_", "MB_", "REG_", "EWX_", "DRIVE_", "COLOR_",
+    "LVM_", "LVIF_", "LVIS_", "SHCNE_", "SHCNF_", "FILE_ATTRIBUTE_", "MEM_", "PAGE_", "VA_",
 )  # fmt: skip
 
 

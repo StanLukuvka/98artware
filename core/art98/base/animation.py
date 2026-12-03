@@ -199,6 +199,11 @@ class MoveAlongPath(Animation):
         self.path = path_function(path)
 
     def begin(self, scene) -> None:
+        if getattr(self.target, "one_frame_moves", False):
+            raise UsageError(
+                "a DesktopIcon moves only in one frame: change its place and let the next "
+                "frame show it (animated desktop icons are out of scope, docs/design/decisions.md)"
+            )
         super().begin(scene)
         self.target.refresh()
 

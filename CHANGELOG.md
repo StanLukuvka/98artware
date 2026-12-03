@@ -12,6 +12,7 @@ written for 0.2.0 needs edits; see "Changed" and "Removed".
 
 ### Added
 
+- `DesktopIcon` puts a fake icon on the desktop, with a Windows image or an `.ico` or 32x32 `.png` you give. A state file's `desktop.icons` holds them, and `get_state` captures them.
 - `art98 render FILE --section NAME` renders one section from the state a full render captured at
   its boundary, into `<Scene>-<NAME>.mp4`. The captures are in
   `<scene file stem>.<Scene>.sections/` beside the scene's file, and a stale one is refused. See

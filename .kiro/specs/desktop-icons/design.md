@@ -140,10 +140,12 @@ def clear_item_state(guest) -> None:
   private pointer can hang the agent.
 - **Never `SHCNE_UPDATEDIR` or `SHCNE_ASSOCCHANGED`.** They bring the stock icons back on a blank
   desktop (README, "On the blank desktop"). A comment says so where the notice is sent.
-- **The provided image's guest path** comes from `guestfiles.ensure(guest, ico, "ICON.ICO")`,
-  which puts it at `C:\ART98\F<7 hex digits of its sha256>\ICON.ICO` as for every other file
-  art98 copies in. A new image is a new path, which avoids the icon cache (README: "The icon
-  cache").
+- **The provided image's guest path** comes from `guestfiles.ensure(guest, ico, name)`, where
+  `name` is `ICON<7 hex digits of the ICO's sha256>.ICO`. That puts it at
+  `C:\ART98\F<same 7 hex digits>\ICON<same digits>.ICO`. The shell caches a desktop icon by file
+  name, not folder: two images both named `ICON.ICO` showed the first one, even in different
+  folders (README: "The cache is keyed by file name"; `probe_icons_6.py`). So each image needs its
+  own name, and the hash folder is kept as the way to find a file that is already there.
 - **A guest image is checked** before the folder is made, with `ExtractIconA(0, file, index)` and
   `DestroyIcon` on the handle, using `NO_ICON` and `NOT_ICON_FILE` from `dialog.py` (moved to
   `win32.py` beside `SHELL_ICONS`). A miss is `UsageError` (Requirement 1.5). All seven
@@ -175,7 +177,9 @@ no focus box on stock (README), and the VM test checks Requirement 5.6 on both.
 
 `check_parts` does not change: it runs in `prepare_desktop`, before any fake icon exists in a
 state or a run. `set_colour` re-hides the list only when it was hidden, so a shown list stays
-shown (measured). On the stock preset nothing is deleted and the list is never hidden.
+shown (measured). A change to a different colour brings the stock items back (measured in the
+stage tests), so `Backdrop` deletes them again through `hide_stock_again`. On the stock preset
+nothing is deleted and the list is never hidden.
 
 ## 4. The prop (`core/art98/actions/desktop_icon.py`)
 

@@ -329,6 +329,7 @@ Fill in `sha256` with the output of `sha256sum` on the file, for example `sha256
 | `version` | `1`. The only field that must be there. |
 | `display` | `[width, height, depth]`, a mode the guest's driver offers. Depth is 8, 16, 24 or 32. |
 | `desktop` | `fill_colour` as `[r, g, b]` (the plain desktop colour behind the icons and around a centred wallpaper, not the taskbar or selection colour), and `wallpaper` as a BMP (`file` and `sha256`) with a `style` of `"center"` (the default), `"tile"` or `"stretch"`. Each part is optional, and `style` needs a `wallpaper`. The old name `colour` for `fill_colour` is refused. |
+| `desktop.icons` | Fake desktop icons, in the order they are added, each with `id`, `label` and `at` (`[x, y]`, the top left of its 32x32 image). `image` is `{"guest": path, "index": n}` for an icon in a guest file, or `{"file": ..., "sha256": ...}` for an `.ico` or 32x32 `.png` the state brings. Labels follow the rules in [DesktopIcon](#desktopicon). An icon's id and a window's id can't be the same. See [DesktopIcon](#desktopicon). |
 | `windows` | In creation order: Windows 98 orders taskbar buttons by creation. |
 | `stack` | Optional: the window `id`s back to front (z-order), the last on top and active. Without it, list order is the z-order too; a capture always writes it. |
 | `id` | The name for `prop(id)`. Each one is used once. ASCII letters, digits, `_` and `-` only. |
@@ -370,7 +371,7 @@ A plain exception from your own code, or a plain one from art98, keeps its trace
 
 The wallpaper reaches the guest on a CD in drive D:, not through `put_file`, so a 1.4 MB BMP
 costs under a second (see [Desktop colour and wallpaper](#desktop-colour-and-wallpaper)).
-Icons and the tray are not in a state yet. `Dialog` is not an `app` either: add it in `construct`.
+The tray is not in a state yet. `Dialog` is not an `app` either: add it in `construct`.
 
 A Set with two windows and a 57 KB image took 1.2 to 1.6 s on a quiet host, mostly reverting and
 copying the files again. The revert also winds the guest's clock back to the snapshot's time.
@@ -1115,6 +1116,71 @@ class Question(Scene):
 A cascade, a jittered pair, typed text and a colour change are in the
 [dialog storm](gallery.md#dialog-storm). Not built yet: a helper that adds a cascade, `Dialog` as
 a state `app`, and icons in a state.
+
+## DesktopIcon
+
+`DesktopIcon(label, image, *, at=None)` puts a fake icon on the desktop: a label under an image,
+at a place the scene chooses. Add it with `add` and take it off with `remove`, as with other props.
+Underneath, it is a folder on the guest's desktop with a `desktop.ini` that names the image.
+Explorer lists the folder as an item, with no shortcut arrow. (A `.url` file gets the arrow.)
+
+| Argument | Meaning |
+| --- | --- |
+| `label` | The text under the icon. It is also the name of the folder. |
+| `image` | A key of `SHELL_ICONS`: `"computer"`, `"printer"`, `"mouse"`, `"telephone"`, `"cd"`, `"globe"` or `"flag"`. Or a `(file, index)` pair naming an icon in a guest file, such as `(r"C:\WINDOWS\SYSTEM\shell32.dll", 13)`. Or the path of an `.ico` file or a 32x32 `.png` on your computer. |
+| `at` | `(x, y)`, the top left of the 32x32 image. Without it the icon is at `(0, 0)` until a layout call moves it. |
+
+A provided image is converted on your computer when the prop is made, and copied to the guest. An
+`.ico` gives its 32x32 image; if it has several, the one with the most colours is used. A `.png` must
+be exactly 32x32, in RGB, RGBA or palette colour at 8 bits per channel, and not interlaced. Windows 98
+ignores the alpha channel of a 32-bit icon, so transparency comes from the pixels with an alpha under
+128 (or from the AND mask of an `.ico`).
+
+The box is the 32x32 image. `move_to` centres the picture, and the label hangs below it, so the label's
+size isn't in the box. A move takes effect in the next frame. `animate` and `MoveAlongPath` raise
+`UsageError`, because animated desktop icons are out of scope. `Teleport(icon, to=...)` works, but
+`Teleport(icon, size=...)` raises, since the image stays 32x32. The image must lie on the screen.
+
+A label is checked before anything reaches the guest. It can't be longer than 80 characters, start
+with a space or a dot, use a character that isn't allowed in a file name, or be a DOS device name such
+as `CON`. It can't be all capitals that fit 8.3: Windows 98 shows `PC` as `Pc` and `TEMP` as `Temp`, so
+`UsageError` says to use a longer name or some small letters. A long label is cut to two lines and "...".
+Within one run, a label can't match an item already on the desktop (ignoring case), or a stock icon the
+scene deleted. A label keeps the first image it was given until a revert, so using the same label with
+another image raises `UsageError`.
+
+The stock icons follow the desktop options. On `Desktop("stock")`, and on `Desktop("blank", icons=True)`,
+fake icons sit beside them. On `Desktop("blank")`, the first fake icon deletes the stock icons from the
+desktop, and removing the last fake icon hides the list again. While fake icons are on a blank desktop,
+the stock icons stay away through a colour change, a window opening or closing, and adding or removing
+another fake icon.
+
+Each icon needs an `id` (`add(icon, id="case")`) to be captured by `get_state`. The guest has to list the
+icon in a few seconds, and read back the place it was given. If it doesn't, `GuestError` says which.
+A file that a guest image names must have an icon at that index, or `UsageError` names the file and the
+index.
+
+```python
+from art98.anim import *
+
+
+class DesktopIcons(Scene):
+    desktop = Desktop("blank")
+
+    def construct(self):
+        briefcase = DesktopIcon("My Briefcase", "computer", at=(40, 40))
+        pc = DesktopIcon("This PC", "printer")
+        pc.next_to(briefcase, DOWN, buff=40)
+        old = DesktopIcon("Old Stuff", (r"C:\WINDOWS\SYSTEM\shell32.dll", 13), at=(40, 300))
+        self.add(briefcase, id="case")
+        self.add(pc, id="pc")
+        self.add(old, id="old")
+        self.wait(1)
+        briefcase.shift(RIGHT * 200)  # one frame, at the next frame
+        self.wait(1)
+        self.remove(old)
+        self.wait(1)
+```
 
 ## Rendering
 

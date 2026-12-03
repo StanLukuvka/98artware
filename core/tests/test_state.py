@@ -122,13 +122,13 @@ def test_unknown_and_later_fields_fail(folder):
         folder,
         {
             "version": 1,
-            "desktop": {"icons": []},
+            "desktop": {"tray": 1},
             "colour": 1,
             "windows": [flower(folder, focus=True, rect=[0, 0, 1, 1])],
         },
     )
     assert "colour: unknown field" in found
-    assert any(p.startswith("desktop.icons: not supported yet") for p in found)
+    assert any(p.startswith("desktop.tray: not supported yet") for p in found)
     assert any(p.startswith("windows[0].focus: not supported yet") for p in found)
     assert "windows[0].rect: unknown field" in found
 
@@ -500,3 +500,126 @@ def test_files_lists_every_file_once_in_file_order(wallpaper, windows):
             value["windows"].append(window)
         state = load_state(write(base, value))
         assert [r.path.name for r in state.files()] == expected
+
+
+def icon_state(**changes):
+    icon = {
+        "id": "case",
+        "label": "My Briefcase",
+        "at": [40, 40],
+        "image": {"guest": r"C:\WINDOWS\SYSTEM\shell32.dll", "index": 15},
+    }
+    icon.update(changes)
+    return icon
+
+
+def provided_ico(folder, name="case.ico"):
+    from art98.guest.icons import ico_from_pixels
+
+    data = ico_from_pixels([(200, 10, 10, 255)] * 1024)
+    (folder / "assets" / name).write_bytes(data)
+    return {"file": f"assets/{name}", "sha256": hashlib.sha256(data).hexdigest()}
+
+
+def test_a_state_with_both_kinds_of_icon_loads_and_names_the_provided_file(folder):
+    image = provided_ico(folder)
+    state = load_state(
+        write(
+            folder,
+            {
+                "version": 1,
+                "desktop": {
+                    "icons": [
+                        icon_state(),
+                        icon_state(id="pc", label="This PC", at=[40, 120], image=image),
+                    ]
+                },
+            },
+        )
+    )
+    guest_icon, provided = state.desktop.icons
+    assert guest_icon.image == (r"C:\WINDOWS\SYSTEM\shell32.dll", 15)
+    assert provided.at == (40, 120)
+    assert provided.image.path == (folder / "assets" / "case.ico").resolve()
+    assert provided.image in state.files()
+
+
+def test_a_provided_image_that_is_not_an_icon_is_reported_at_its_path(folder):
+    bad = {"file": "assets/flower.bmp", "sha256": hashlib.sha256(bmp()).hexdigest()}
+    [problem] = problems(
+        folder, {"version": 1, "desktop": {"icons": [icon_state(image=bad)]}}
+    )
+    assert problem.startswith("desktop.icons[0].image.file: ")
+    assert "should be an .ico or a 32x32 .png file" in problem
+
+
+def test_every_icon_problem_is_reported_at_once_with_its_path(folder):
+    found = problems(
+        folder,
+        {
+            "version": 1,
+            "desktop": {
+                "icons": [
+                    icon_state(label="PC"),
+                    icon_state(id="bad id", label="Other", at=[1, 2, 3]),
+                    icon_state(
+                        id="two", label="my case", image={"guest": "", "index": -1}
+                    ),
+                    icon_state(id="three", label="My Case", image={"index": 1}),
+                    icon_state(
+                        id="four", image={"guest": "x.dll", "index": 0, "extra": 1}
+                    ),
+                    icon_state(id="five", label="my case"),
+                    icon_state(id="six", label="My Case"),
+                ]
+            },
+        },
+    )
+    assert any(
+        p.startswith("desktop.icons[0].label: 'PC' is all capitals") for p in found
+    )
+    assert any(p.startswith("desktop.icons[1].id: ") for p in found)
+    assert any(p.startswith("desktop.icons[1].at: ") for p in found)
+    assert any(p.startswith("desktop.icons[2].image.guest: ") for p in found)
+    assert any(p.startswith("desktop.icons[2].image.index: ") for p in found)
+    assert "desktop.icons[6].label: 'My Case' is used twice" in found
+    assert "desktop.icons[4].image.extra: unknown field" in found
+
+
+def test_an_icon_id_and_a_window_id_cannot_be_the_same(folder):
+    found = problems(
+        folder,
+        {
+            "version": 1,
+            "desktop": {"icons": [icon_state(id="flower")]},
+            "windows": [flower(folder)],
+        },
+    )
+    assert found == ["windows[0].id: 'flower' is used twice"]
+
+
+def test_a_dump_of_icons_writes_fixed_key_order_and_loads_the_same(folder):
+    value = {
+        "version": 1,
+        "desktop": {
+            "icons": [
+                {
+                    "image": {"index": 15, "guest": r"C:\WINDOWS\SYSTEM\shell32.dll"},
+                    "at": [40, 40],
+                    "label": "My Briefcase",
+                    "id": "case",
+                }
+            ]
+        },
+    }
+    path = folder / "out.json"
+    dumped = dump_state(value, path)
+    text = path.read_text()
+    assert (
+        text.index('"id"')
+        < text.index('"label"')
+        < text.index('"at"')
+        < text.index('"image"')
+    )
+    assert text.index('"guest"') < text.index('"index"')
+    assert dumped.desktop.icons == load_state(path).desktop.icons

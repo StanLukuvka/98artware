@@ -11,8 +11,9 @@ leaves out isn't checked.
 from __future__ import annotations
 
 from ..actions.apps import APPS
+from ..actions.desktop_icon import DesktopIcon
 from ..base.units import clamp
-from ..desktop import set_colour, set_wallpaper
+from ..desktop import desktop_items, set_colour, set_wallpaper
 from ..errors import GuestError
 from ..guest.disc import wait_for_disc
 from ..guest.guestfiles import check_bmp, check_text, read_bmp_header
@@ -45,6 +46,9 @@ PIXEL_TOLERANCE = {16: 12, 24: 2, 32: 2}
 TASKBAR_MARGIN = 12
 # The Win98 pointer is 32x32 pixels, with its hot spot near the top left corner.
 CURSOR_SIZE = 32
+# A desktop icon's cell, as offsets from its top left: 22 left, 2 up, 54 right, 64 down. It keeps
+# the wallpaper sample clear of the image and its label. An estimate, not measured.
+ICON_CELL = (22, 2, 54, 64)
 
 
 class StateMismatch(GuestError):
@@ -83,6 +87,10 @@ def apply_state(scene, state: State) -> dict:
             apply_state_desktop_state.style,
         )  # for Scene.get_state
     props = {}
+    icons = apply_state_desktop_state.icons if apply_state_desktop_state else ()
+    for icon in icons:  # after the wallpaper, before the windows
+        props[icon.id] = DesktopIcon.from_state(icon)
+        scene.add(props[icon.id], id=icon.id)
     for window in state.windows:
         prop = APPS[window.app].from_state(window)
         scene.add(prop, id=window.id)
@@ -150,6 +158,7 @@ def wallpaper_sample(state: State, width: int, height: int, work_bottom: int):
     the box it fills from `state.pointer` counts as covered.
     """
     shown = [w for w in state.windows if w.show != "minimized"]
+    icons = state.desktop.icons if state.desktop else ()
     for x, y in (
         (width // 2, height // 2),
         (width // 4, height // 4),
@@ -160,6 +169,12 @@ def wallpaper_sample(state: State, width: int, height: int, work_bottom: int):
         if state.pointer and (
             state.pointer[0] <= x < state.pointer[0] + CURSOR_SIZE
             and state.pointer[1] <= y < state.pointer[1] + CURSOR_SIZE
+        ):
+            continue
+        if any(
+            icon.at[0] - ICON_CELL[0] <= x < icon.at[0] + ICON_CELL[2]
+            and icon.at[1] - ICON_CELL[1] <= y < icon.at[1] + ICON_CELL[3]
+            for icon in icons
         ):
             continue
         if not any(
@@ -227,6 +242,7 @@ def check_state(guest, space, state: State, props: dict) -> None:
     """Raise StateMismatch listing every way the guest differs from the state."""
     problems = display_problems(guest, state)
     problems += colour_problems(guest, state)
+    problems += icon_problems(guest, state)
     check_state_desktop_state = state.desktop
     if check_state_desktop_state and check_state_desktop_state.wallpaper:
         problem = wallpaper_problem(
@@ -263,6 +279,26 @@ def colour_problems(guest, state: State) -> list[str]:
     return [
         f"desktop.fill_colour: {list(colour_problems_desktop_state.fill_colour)} wanted, the guest has {list(actual)}"
     ]
+
+
+def icon_problems(guest, state: State) -> list[str]:
+    """Each state icon that isn't in the desktop list, or is at another place."""
+    if not state.desktop or not state.desktop.icons:
+        return []  # no icons: the desktop list isn't read
+    listed = desktop_items(guest)
+    problems = []
+    for icon in state.desktop.icons:
+        where = f"desktop.icons[{icon.id}]"
+        entry = listed.get(icon.label.casefold())
+        if entry is None:
+            problems.append(f"{where}: {icon.label!r} isn't on the desktop")
+            continue
+        found = [entry[2], entry[3]]
+        if found != list(icon.at):
+            problems.append(
+                f"{where}: at {list(icon.at)} wanted, the guest has {found}"
+            )
+    return problems
 
 
 def window_problems(guest, state: State, props: dict, found: dict) -> list[str]:
