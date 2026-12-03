@@ -94,6 +94,8 @@ written for 0.2.0 needs edits; see "Changed" and "Removed".
 - The old-AGENT.EXE warning from `art98 render` and `art98 ping` now compares the guest's
   AGENT.EXE with `guest/build/agent.exe` by content, instead of comparing dates. It no longer
   fires after a commit, move or unpack that left the agent unchanged.
+- A Dialog whose text or title isn't a str now gets a UsageError that says so, instead of a
+  TypeError from inside art98.
 
 ## [0.2.0] - 2026-11-16
 
