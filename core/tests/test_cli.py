@@ -4,6 +4,7 @@ import contextlib
 import os
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from art98 import cli
@@ -27,12 +28,13 @@ SCENE = "from art98.anim import Scene\n\n\nclass Demo(Scene):\n    def play(self
 
 @contextlib.contextmanager
 def fake_attach(*args, **kwargs):
-    yield object()  # a session the patched render never touches
+    yield SimpleNamespace(bridge=None)  # a session the patched render never touches
 
 
 @pytest.fixture(autouse=True)
 def quiet(monkeypatch):
     monkeypatch.setattr(cli.freshness, "warn", lambda *a: None)
+    monkeypatch.setattr(cli.freshness, "agent_warnings", lambda *a: [])
     monkeypatch.setattr(cli.service, "attach", fake_attach)
     monkeypatch.delenv("ART98_TRACE", raising=False)
 
@@ -171,7 +173,7 @@ def test_render_and_ping_pass_wait_and_revert(monkeypatch, tmp_path, scene):
 def test_render_hands_the_attached_session_to_the_renderer(
     monkeypatch, tmp_path, scene
 ):
-    sentinel, attach_kwargs, got = object(), [], {}
+    sentinel, attach_kwargs, got = SimpleNamespace(bridge=None), [], {}
 
     @contextlib.contextmanager
     def attach(settings, **kwargs):

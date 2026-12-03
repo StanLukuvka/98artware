@@ -90,6 +90,9 @@ written for 0.2.0 needs edits; see "Changed" and "Removed".
   1024x768, and off the bottom at 640x480.
 - `set_display_mode` raises `BridgeError` for a mode that takes effect only after a restart
   (640x480 at 4 bits per pixel), instead of returning as if it had switched.
+- The old-AGENT.EXE warning from `art98 render` and `art98 ping` now compares the guest's
+  AGENT.EXE with `guest/build/agent.exe` by content, instead of comparing dates. It no longer
+  fires after a commit, move or unpack that left the agent unchanged.
 
 ## [0.2.0] - 2026-11-16
 

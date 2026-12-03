@@ -5,12 +5,14 @@ import subprocess
 
 from art98.container import freshness
 from art98.container.freshness import (
+    agent_warnings,
     container_warning,
     digests,
     inspect_created,
     parse_created,
     stale_warnings,
 )
+from art98.guest.bridge import BridgeError
 
 OLD, NEW = 1_000_000_000, 1_900_000_000
 
@@ -99,7 +101,7 @@ def test_mbr_is_not_a_render_time_check(tmp_path):
     assert stale_warnings(work, root=root) == []
 
 
-def test_git_pull_resets_mtimes_but_not_commit_time(tmp_path):
+def test_a_commit_after_the_image_does_not_warn_about_the_agent(tmp_path):
     root, work = tree(tmp_path, image=1_700_000_000)
     agent = root / "guest" / "call_proxy" / "agent.c"
     committed(root, 1_600_000_000)  # before image.json
@@ -109,8 +111,12 @@ def test_git_pull_resets_mtimes_but_not_commit_time(tmp_path):
     git(root, "commit", "-qam", "b", when=1_800_000_000)  # after image.json
     os.utime(agent, (OLD, OLD))
     digest_file(root)
-    (line,) = stale_warnings(work, root=root)
-    assert "art98 setup --from vm" in line
+    assert stale_warnings(work, root=root) == []
+
+
+def test_a_newer_agent_source_does_not_warn_about_the_image(tmp_path):
+    root, work = tree(tmp_path, image=OLD)  # agent.c is 1.5e9, image.json is older
+    assert stale_warnings(work, root=root) == []
 
 
 def test_a_pure_move_is_not_a_change_but_an_edit_after_it_is(tmp_path):
@@ -130,14 +136,15 @@ def test_a_pure_move_is_not_a_change_but_an_edit_after_it_is(tmp_path):
     assert freshness.code_changed_since(root, ["guest/moved/agent.c"], 1_700_000_000)
 
 
-def test_git_uncommitted_edit_warns_by_mtime(tmp_path):
-    root, work = tree(tmp_path, image=1_700_000_000)
+def test_git_uncommitted_edit_is_a_change_to_the_code(tmp_path):
+    root, _ = tree(tmp_path, image=1_700_000_000)
     agent = root / "guest" / "call_proxy" / "agent.c"
     committed(root, 1_600_000_000)
     agent.write_bytes(b"edit")
     os.utime(agent, (1_800_000_000, 1_800_000_000))
-    digest_file(root)
-    assert len(stale_warnings(work, root=root)) == 1
+    assert freshness.code_changed_since(
+        root, ["guest/call_proxy/agent.c"], 1_700_000_000
+    )
 
 
 def test_a_copy_inside_another_repo_does_not_read_its_history(tmp_path):
@@ -149,16 +156,63 @@ def test_a_copy_inside_another_repo_does_not_read_its_history(tmp_path):
 
 
 def test_without_git_the_mtime_rule_has_a_60s_margin(tmp_path):
-    root, work = tree(tmp_path)
-    agent = root / "guest" / "call_proxy" / "agent.c"
-    os.utime(agent, (NEW + 30, NEW + 30))
-    assert stale_warnings(work, root=root) == []  # not a git dir, within the margin
-    os.utime(agent, (NEW + 120, NEW + 120))
-    assert len(stale_warnings(work, root=root)) == 1
+    root, _ = tree(tmp_path)
+    agent = ["guest/call_proxy/agent.c"]
+    os.utime(root / agent[0], (NEW + 30, NEW + 30))
+    assert not freshness.code_changed_since(root, agent, NEW)  # within the margin
+    os.utime(root / agent[0], (NEW + 120, NEW + 120))
+    assert freshness.code_changed_since(root, agent, NEW)
 
 
 def test_a_package_without_a_checkout_is_quiet(tmp_path):
     assert stale_warnings(tmp_path, root=tmp_path / "nowhere") == []
+
+
+class FakeBridge:
+    """Stands in for the bridge: get_file returns `data`, or raises `error`."""
+
+    def __init__(self, data=b"", error=None):
+        self.data, self.error, self.paths = data, error, []
+
+    def get_file(self, path):
+        self.paths.append(path)
+        if self.error:
+            raise self.error
+        return self.data
+
+
+def built_agent(root):
+    return (root / "guest" / "build" / "agent.exe").read_bytes()
+
+
+def test_matching_guest_agent_gives_no_warning(tmp_path):
+    root, _ = tree(tmp_path)
+    bridge = FakeBridge(built_agent(root))
+    assert agent_warnings(bridge, root=root) == []
+    assert bridge.paths == [r"C:\ART98\AGENT.EXE"]
+
+
+def test_different_guest_agent_gives_the_one_warning(tmp_path):
+    root, _ = tree(tmp_path)
+    (line,) = agent_warnings(FakeBridge(b"an older agent"), root=root)
+    assert line == (
+        "the prepared image runs an older AGENT.EXE than guest/build/agent.exe; "
+        "rebuilding the image means a full reinstall: `art98 setup --from vm`"
+    )
+
+
+def test_no_built_agent_gives_no_warning_and_never_reads_the_guest(tmp_path):
+    root, _ = tree(tmp_path)
+    (root / "guest" / "build" / "agent.exe").unlink()
+    bridge = FakeBridge(b"anything")
+    assert agent_warnings(bridge, root=root) == []
+    assert bridge.paths == []
+
+
+def test_a_bridge_error_from_the_read_gives_no_warning(tmp_path):
+    root, _ = tree(tmp_path)
+    bridge = FakeBridge(error=BridgeError("guest refused the read"))
+    assert agent_warnings(bridge, root=root) == []
 
 
 class FakeEngine:

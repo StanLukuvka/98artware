@@ -14,7 +14,11 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
+from ..guest.bridge import BridgeError
+from ..guest.guestfiles import GUEST_DIR
+
 ROOT = Path(__file__).resolve().parents[3]
+AGENT_IN_GUEST = GUEST_DIR + r"\AGENT.EXE"
 # (built file under guest/build, its source under guest/)
 # (renders never use mbr.bin, only setup does, so it is not checked here)
 PROGRAMS = (("agent.exe", "call_proxy/agent.c"), ("view.exe", "picture_viewer/view.c"))
@@ -124,7 +128,7 @@ def code_changed_since(root: Path, paths: list[str], since: float) -> bool:
                 (root / d).is_file() and (root / d).stat().st_mtime > since
                 for d in dirty
             )
-    # lazy: without git a pull still reads as a change after 60 s; upgrade: image.json digest
+    # lazy: without git a pull still reads as a change after 60 s
     return any((root / p).stat().st_mtime > since + 60 for p in files)
 
 
@@ -162,15 +166,32 @@ def stale_warnings(work: Path | str, root: Path = ROOT) -> list[str]:
                 f"guest/build/{built} was built from an older {source}: run "
                 "`make -C guest`, or `art98 up --rebuild` on a container-only host"
             )
-    image = Path(work) / "image.json"
-    if image.exists() and code_changed_since(
-        root, ["guest/call_proxy/agent.c"], image.stat().st_mtime
-    ):
-        out.append(
-            "the prepared image was built before the agent changed; scenes run the old "
-            "AGENT.EXE. Rebuilding it means a full reinstall: `art98 setup --from vm`"
-        )
     return out
+
+
+def agent_warnings(bridge, root: Path = ROOT) -> list[str]:
+    """Warn when the image's AGENT.EXE differs from guest/build/agent.exe, compared by content.
+
+    `bridge` is anything with get_file(path) -> bytes, so call this while the VM is attached.
+    [] when guest/build has no agent (a container-only host). [] when the read fails with a
+    BridgeError: the guest refused or dropped the read, so nothing is known and a warning
+    would be a guess.
+    """
+    built = root / "guest" / "build" / "agent.exe"
+    if not built.is_file():
+        return []
+    try:
+        guest = bridge.get_file(AGENT_IN_GUEST)
+    except BridgeError:
+        return []
+    if hashlib.sha256(guest).hexdigest() == source_digest(built):
+        return []
+    return [
+        (
+            "the prepared image runs an older AGENT.EXE than guest/build/agent.exe; "
+            "rebuilding the image means a full reinstall: `art98 setup --from vm`"
+        )
+    ]
 
 
 def warn(work) -> None:
