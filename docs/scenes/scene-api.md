@@ -546,6 +546,8 @@ These are not tracked, so changing them leaves a capture fresh:
 - files the scene reads with its own `open()`
 - helper code the sections call, including `recipes/helpers` modules
 - class attributes such as `desktop` and `strict_placement`
+- art98's own BigText code (`bigtext.py` and the two stages that build its picture), so a change to
+  it leaves a capture fresh. The arguments you pass to `BigText` in your scene are tracked.
 
 There is no way to declare extra files or code to track. If you change one of these, render the
 whole scene again yourself.
@@ -824,6 +826,60 @@ class OnePicture(Scene):
         self.play(Teleport(pic, (40, 40), aligned_edge=UL))
         self.play(Close(pic))
 ```
+
+## BigText
+
+```text
+BigText(text, *, font_size=8, font_scale=1, bold=False, title=None, at=None)
+```
+
+`BigText` draws Windows' own text at a whole-number scale, in a `Picture` window. Windows draws every
+letter in MS Sans Serif at the size `font_size` asks for. Python then makes each Windows pixel into a
+block of `font_scale` by `font_scale` output pixels, and writes the result as one BMP. Python never
+draws a letter.
+
+BigText is for windows with big text. Image effects are not text: a navy band, a tagline under a
+title, or two sizes in one window belong in an image window.
+
+- `text`: the words. A `\n` or `\r\n` starts a new line. Every other character must be printable
+  Windows-1252. A bare `\r` and any other control character are refused.
+- `font_size`: the point size Windows uses. One of 8, 10, 12, 14, 18 or 24. The default is 8.
+- `font_scale`: a whole number from 1, the number of output pixels per Windows pixel. The default is
+  1. A float, even `6.0`, and `True` are refused.
+- `bold`: `True` draws Windows' bold face. The default is `False`. Python never makes text bold itself.
+- `title`: the window's title. The default is the first line of `text`, and `title=` changes it. Windows
+  clips a long title on the title bar, but the window keeps the whole title.
+- `at`: where the window opens. The default is `(100, 100)`.
+
+There is no `size=` or `padding=`. The window is the picture plus the window's frame. Each line is
+centred on its ink, and each line sits one line height times `font_scale` below the one before. The
+picture has 12 output pixels of padding on every side.
+
+The text is black, and the padding is the grey of the window. Windows shows that grey as 192 at 8 and
+24 bits and as 184 at 16 bits, where it matches the window's own brush. So the picture blends into the
+window at each depth. Measured on the real image.
+
+A picture bigger than the work area is refused with a `UsageError` that gives the size it needs and
+the work area's size. No window opens. Lower `font_scale` or shorten the text.
+
+```python
+from art98.anim import *
+
+
+class BigWords(Scene):
+    def construct(self):
+        big = BigText("art98\nWindows 98", font_size=24, font_scale=3, bold=True, at=(80, 60))
+        self.add(big)
+        self.pause(1)
+```
+
+A saved BigText is an ordinary `picture` entry with the finished BMP inside it, and it loads as a
+`Picture`. `image_size` is the BMP's `(width, height)` in output pixels. The BMP is one 1-bit image,
+so a state loaded at another depth looks the same.
+
+Timing, measured on the real image at 16 bits: one line read from Windows took 0.082 s, and `add` of a
+one-line BigText took 0.398 s. The host's `/proc/pressure/cpu` read `some avg10=0.08` at the time. A
+busier host takes longer.
 
 ## Notepad
 

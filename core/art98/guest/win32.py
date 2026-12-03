@@ -55,6 +55,14 @@ SM_CXMAXTRACK, SM_CYMAXTRACK = 59, 60
 GWL_STYLE, WS_THICKFRAME = -16, 0x00040000
 SPI_SETWORKAREA, SPI_GETWORKAREA = 0x2F, 0x30
 SPI_SETDESKWALLPAPER = 0x14
+SPI_GETNONCLIENTMETRICS = 0x0029
+NCM_SIZE = 340  # NONCLIENTMETRICSA's cbSize on Windows 98
+NCM_MESSAGE_FONT = 280  # offset of lfMessageFont in NONCLIENTMETRICSA
+LOGFONT_SIZE = 60  # sizeof(LOGFONTA)
+LF_HEIGHT, LF_WIDTH, LF_WEIGHT = 0, 4, 16  # LOGFONTA offsets of the int32 fields
+WS_OVERLAPPEDWINDOW = 0x00CF0000
+WHITENESS = 0x00FF0062  # PatBlt raster op: fill with white
+DIB_RGB_COLORS = 0  # GetDIBits usage
 # interface effects: (get, set) pairs, each set taking its on/off value in pvParam
 SPI_GETMENUANIMATION, SPI_SETMENUANIMATION = 0x1002, 0x1003
 SPI_GETCOMBOBOXANIMATION, SPI_SETCOMBOBOXANIMATION = 0x1004, 0x1005
@@ -151,6 +159,17 @@ def normal_rect(guest, hwnd: int) -> tuple[int, int, int, int]:
     if result.value == 0:
         raise GuestError(f"GetWindowPlacement failed for window {hwnd}")
     return tuple(struct.unpack("<11i", result.buffers[0])[7:])
+
+
+def frame_size(guest, width: int, height: int) -> tuple[int, int]:
+    """The outer size of a WS_OVERLAPPEDWINDOW whose client area is width by height."""
+    result = guest.user32.AdjustWindowRectEx(
+        struct.pack("<iiii", 0, 0, width, height), WS_OVERLAPPEDWINDOW, 0, 0
+    )
+    if result.value == 0:
+        raise GuestError("AdjustWindowRectEx returned 0")
+    left, top, right, bottom = struct.unpack("<iiii", result.buffers[0])
+    return right - left, bottom - top
 
 
 def window_style(guest, hwnd: int) -> int:
