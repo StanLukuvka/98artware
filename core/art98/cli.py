@@ -138,6 +138,8 @@ def cmd_ping(args) -> int:
     settings = load(args.work)
     freshness.warn(settings.work_dir)
     with service.attach(settings, revert=False, wait=args.wait) as session:
+        for line in freshness.agent_warnings(session.bridge):
+            print(f"warning: {line}", file=sys.stderr)
         print(f"guest tick count: {session.bridge.ping()}")
         for pid, name in session.bridge.processes():
             print(f"{pid:#010x} {name}")
@@ -187,6 +189,8 @@ def cmd_render(args) -> int:
     options = GifOptions(**{k: v for k, v in given.items() if v is not None})
     try:
         with service.attach(settings, wait=args.wait) as session:
+            for line in freshness.agent_warnings(session.bridge):
+                print(f"warning: {line}", file=sys.stderr)
             written = render(
                 scene,
                 args.output,
