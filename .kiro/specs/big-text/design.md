@@ -17,7 +17,7 @@ the row-offset and re-measure cases in stage 1, and the chunked `GetDIBits` read
 
 Building the BMP takes two stages:
 
-- **Stage 1** (`core/art98/guest/glyphs.py`) asks Windows for each line as a 1-bit mask, drawn
+- **Stage 1** (`core/art98/guest/text_mask.py`) asks Windows for each line as a 1-bit mask, drawn
   off screen in MS Sans Serif. It is the only part that calls the guest.
 - **Stage 2** (`core/art98/base/bigtext_image.py`) is pure Python. It scales each mask pixel into
   a block, lays out and centres the lines, and writes a 1-bit BMP with a two-colour palette.
@@ -27,7 +27,7 @@ the two stages at attach, sets the window size from the guest's frame, and hands
 `Picture.attach`.
 
 Nothing is added to the agent protocol, the state format, `APPS`, or the capture meta file. The
-only change to an existing module's behaviour is one attribute on `Scene` (the glyph cache). The
+only change to an existing module's behaviour is one attribute on `Scene` (the line mask cache). The
 Win32 constants are added to `win32.py`.
 
 ## Where each piece lives
@@ -36,11 +36,11 @@ Win32 constants are added to `win32.py`.
 | --- | --- | --- |
 | `BigText` class, its argument checks, `attach` | `core/art98/actions/programs/bigtext.py` | A program is an action class in its family's folder (AGENTS.md, programs rule). It subclasses `Picture`, so it is a `Win` and gets the state behaviour for free. |
 | `LineMask`, `make_bmp`, `PADDING` | `core/art98/base/bigtext_image.py` | Requirement R2.4 asks for a pure module: no guest call, no file access, standard library only. `base/` holds building blocks with no guest I/O. |
-| Stage 1: `line_mask`, `FONT_HEIGHTS`, the LOGFONT read, the GDI sequence | `core/art98/guest/glyphs.py` | It makes guest calls, so it sits with the other guest code. It is a separate module because R2.4 asks for one. |
+| Stage 1: `line_mask`, `FONT_HEIGHTS`, the LOGFONT read, the GDI sequence | `core/art98/guest/text_mask.py` | It makes guest calls, so it sits with the other guest code. It is a separate module because R2.4 asks for one. |
 | Win32 constants and helpers: `SPI_GETNONCLIENTMETRICS`, the NONCLIENTMETRICS and LOGFONT offsets, `WS_OVERLAPPEDWINDOW`, `WHITENESS`, `DIB_RGB_COLORS`, `frame_size` | `core/art98/guest/win32.py` | R2.5, and `test_win32.py` fails on a Win32 name defined elsewhere. |
 | `MAX_BLOB = 8192` | `core/art98/guest/protocol.py` | It mirrors `guest/call_proxy/agent.c`'s limit (checked 2026-12-03), and `protocol.py` is the wire format. The constant is new; `protocol.py` has none today. |
 | Export of `BigText` | `core/art98/actions/programs/__init__.py` and `core/art98/anim/__init__.py` (`__all__`) | R2.1. `test_anim_docs.py` then requires the name in `scene-api.md`. |
-| Glyph cache | `Scene._glyphs`, in `core/art98/anim/scene.py` | The cache belongs to the render, and `Scene` owns the render (see "The glyph cache"). |
+| Line mask cache | `Scene._line_masks`, in `core/art98/anim/scene.py` | The cache belongs to the render, and `Scene` owns the render (see "The line mask cache"). |
 
 Three new modules and no new package. Tests are listed under "Tests".
 
@@ -83,9 +83,9 @@ All lines of one `text` use one font, so they share `height`. `make_bmp` raises 
 `ValueError` when two lines disagree, because that is an art98 bug and not a user error (errors
 rule in AGENTS.md).
 
-### The glyph cache (R3.5)
+### The line mask cache (R3.5)
 
-- **Where:** `Scene._glyphs: dict`, set to `{}` in `Scene.__init__` and again at the start of
+- **Where:** `Scene._line_masks: dict`, set to `{}` in `Scene.__init__` and again at the start of
   `Scene.run`. `run` clears it in a `finally`, so it is empty when the render ends or fails.
 - **Keys:** `("logfont",)` maps to the 60-byte LOGFONT read from `SPI_GETNONCLIENTMETRICS`, so the
   metrics are read once per render. `(text, font_size, bold)` maps to a `LineMask`.
@@ -93,10 +93,10 @@ rule in AGENTS.md).
   depend on the screen depth, so depth is not a key.
 - **No disk cache** in version 1 (R3.5).
 
-`BigText` reads the cache through `scene._glyphs`. Another package already sets a private scene
+`BigText` reads the cache through `scene._line_masks`. Another package already sets a private scene
 attribute this way (`setstate.py` sets `scene._wallpaper`), so this follows an existing pattern.
 
-## Stage 1: the glyphs come from Windows
+## Stage 1: the line masks come from Windows
 
 ### Font table (R3.2)
 
@@ -122,7 +122,7 @@ Internal helpers, not exported:
 
 ```python
 def _logfont(guest, cache: dict) -> bytes: ...
-def _read_line(guest, logfont: bytes, text: str, font_size: int, bold: bool) -> LineMask: ...
+def _read_line(guest, message_logfont: bytes, text: str, font_size: int, bold: bool) -> LineMask: ...
 def _check(result, call: str) -> CallResult: ...  # GuestError when the value is 0
 ```
 
@@ -190,7 +190,7 @@ for each row r and column x:
     ink = 1 if bit x of row r is 0 else 0     # a black text pixel is bit 0
 ```
 
-Polarity is confirmed by the VM glyph test, which must match a screendump exactly (see "Tests").
+Polarity is confirmed by the VM line mask test, which must match a screendump exactly (see "Tests").
 
 ### Buffer sizes against the 8192-byte limit
 
@@ -247,7 +247,7 @@ PADDING = 12                                # output pixels on each side; not sc
 GREY = (192, 192, 192)                      # palette entry 0: the window's grey, at every depth (R5.2)
 INK = (0, 0, 0)                             # palette entry 1 (R5.3)
 
-def make_bmp(lines: Sequence[LineMask], scale: int) -> tuple[bytes, tuple[int, int]]:
+def make_bmp(masks: Sequence[LineMask], scale: int) -> tuple[bytes, tuple[int, int]]:
     """The BMP bytes and its (width, height) in output pixels. No guest, no file access."""
 ```
 
@@ -256,18 +256,18 @@ already checked as an int of 1 or more by the class. There is no depth input.
 
 ### Steps
 
-1. `H = lines[0].height`. Check every line has the same height, else `ValueError`.
-2. Let `n = len(lines)`, `s = scale`, and `ink_k = lines[k].ink_width`.
-3. Widest ink, output: `W = max(ink_k) * s`. Let it be 0 when no line has ink.
+1. `H = masks[0].height`. Check every line has the same height, else `ValueError`.
+2. Let `n = len(masks)`, `s = scale`, and `ink_widths[k] = masks[k].ink_width` (1x pixels).
+3. Widest ink, output: `W = max(ink_widths) * s` (output pixels). Let it be 0 when no line has ink.
 4. Output size: `out_w = W + 2*PADDING`, `out_h = n*H*s + 2*PADDING`.
 5. Every output pixel starts as palette entry 0 (grey): every bit is 0.
 6. For each line `k` (top to bottom):
-   - Output ink start: `left_k = PADDING + (W - ink_k*s) // 2`. This is the odd-pixel rule:
+   - Output ink start: `left_k = PADDING + (W - ink_widths[k]*s) // 2`. This is the odd-pixel rule:
      floor division leaves the extra pixel of an odd difference on the right (R4.5). At scale 6,
      each difference is a multiple of 6, so it is always even.
    - Line top: `top_k = PADDING + k*H*s`.
-   - For each mask row `r` in `0..H-1`, and each ink column `j` in `0..ink_k-1`, where the mask
-     pixel is `lines[k].rows[r][lines[k].ink_start + j] == 1`: set to 1 (ink) the block of `s` by
+   - For each mask row `r` in `0..H-1`, and each ink column `j` in `0..ink_widths[k]-1`, where the mask
+     pixel is `masks[k].rows[r][masks[k].ink_start + j] == 1`: set to 1 (ink) the block of `s` by
      `s` output pixels at `x = left_k + j*s`, `y = top_k + r*s`.
 7. Write the BMP (below).
 
@@ -334,7 +334,7 @@ class BigText(Picture):
         text: str,
         *,
         font_size: int = 8,
-        font_scale: int = 6,
+        font_scale: int = 1,
         bold: bool = False,
         title: str | None = None,
         at: tuple[int, int] | None = None,
@@ -391,16 +391,16 @@ Stored in memory: `self._lines`, `self._font_size`, `self._font_scale`, `self._b
 Order (R7.3). Nothing opens a window until `super().attach(scene)`, so every refusal here leaves
 no window on the guest.
 
-1. For each line, `masks.append(glyphs.line_mask(scene.guest, scene._glyphs, line, self._font_size,
+1. For each line, `masks.append(text_mask.line_mask(scene.guest, scene._line_masks, line, self._font_size,
    self._bold))`. Stage 1 runs here. Each `line_mask` call may raise `GuestError` or the
    line-width `UsageError`.
-2. `bmp, image_size = bigtext_image.make_bmp(masks, self._font_scale)`. Stage 2.
+2. `bmp_data, image_size = bigtext_image.make_bmp(masks, self._font_scale)`. Stage 2.
 3. `outer = win32.frame_size(scene.guest, *image_size)`: the outer size of a
    `WS_OVERLAPPEDWINDOW` whose client area is the BMP. Then each side is raised to the minimum
    window size: `outer = tuple(map(max, outer, scene.space.metrics.min_track))` (R6.8). No guest
    call: calibrate already read `SM_CXMINTRACK` and `SM_CYMINTRACK`.
 4. The work-area check (see "Window size"). A `UsageError` here stops the attach.
-5. `self._size = outer`. Then `self.image = Path(BMP_NAME)`, `self._image_data = bmp`, and
+5. `self._size = outer`. Then `self.image = Path(BMP_NAME)`, `self._image_data = bmp_data`, and
    `self.image_size = image_size`, all in this one place (R7.3 step 3).
 6. `super().attach(scene)`. `Picture.attach` builds the `VIEW.EXE` command from `_size`, `_at`
    and the title, and copies the BMP to the guest with `guestfiles.ensure`.
@@ -450,11 +450,11 @@ Work-area check (R6.3):
 
 ```python
 left, top, right, bottom = scene.work_area
-aw, ah = right - left, bottom - top
-if outer_w > aw or outer_h > ah:
+area_w, area_h = right - left, bottom - top
+if outer_w > area_w or outer_h > area_h:
     raise UsageError(
         f"the big text window needs {outer_w}x{outer_h} pixels, but the work area is "
-        f"{aw}x{ah}: lower font_scale or shorten the text"
+        f"{area_w}x{area_h}: lower font_scale or shorten the text"
     )
 ```
 
@@ -538,7 +538,7 @@ Notes:
 
 - A stage 1 call that returns 0 (`CreateCompatibleDC`, `CreateFontIndirectA`, `CreateBitmap`,
   `SystemParametersInfoA`, `GetTextExtentPoint32A`, `AdjustWindowRectEx`) raises `GuestError`
-  with the call name and the last error, for example `stage 1: CreateFontIndirectA returned 0
+  with the call name and the last error, for example `BigText: CreateFontIndirectA returned 0
   (error 87)`. `_check` builds the message.
 - `GetDIBits` returning fewer lines than `cy` raises `GuestError` naming the line.
 - An agent `ERR` reply raises `BridgeError`. Stage 1 converts it to `GuestError` naming the call,
@@ -578,7 +578,7 @@ Unit tests (no VM):
   - Same input gives the same bytes.
   - `make_bmp` makes no guest call and no file access. A test passes an object whose attribute
     access fails and patches `builtins.open` to fail.
-- `core/tests/test_glyphs.py` (new). Stage 1 against a stand-in guest (`do_<Function>` hooks, as
+- `core/tests/test_text_mask.py` (new). Stage 1 against a stand-in guest (`do_<Function>` hooks, as
   `FakeGuest` in `test_anim.py` and `GuestWithFiles` in `test_picture.py` do). Only the measured
   behaviour is taught: the ids and returns of each call.
   - The calls run in the order of "The GDI sequence, call by call".
@@ -608,7 +608,7 @@ Unit tests (no VM):
   - `get_state` writes an entry with `app: picture`, `open` named `bigtext.bmp`, whose bytes pass
     `check_bmp`. `load_state` reads it, and the result is a `Picture` (R7.1, R7.6).
   - `Scene.add` records no dependency for a BigText.
-  - `Scene.run` leaves `_glyphs` empty after a render, including after an error.
+  - `Scene.run` leaves `_line_masks` empty after a render, including after an error.
 - `core/tests/test_win32.py` (existing). Fails on a Win32 constant defined outside `win32.py`.
   The additions above are in `win32.py`, so it passes.
 - `core/tests/test_anim_docs.py` (existing). `BigText` must be in `art98.anim.__all__` and in
@@ -618,8 +618,8 @@ VM tests (`stage` marker, releasing the VM when they end, in
 `core/tests/test_stage_bigtext.py`, new):
 
 - **Font sizes:** each `font_size` gives the line height in R3.2's table (13, 16, 20, 24, 29, 37),
-  and the glyph is the real size, not a scaled one.
-- **Glyph masks:** at `font_scale=1`, the stage 1 mask of each test string matches the same text
+  and the line is the real size, not a scaled one.
+- **Line masks:** at `font_scale=1`, the stage 1 mask of each test string matches the same text
   drawn in the same font on a dialog, read from a screendump, exactly (option C matched exactly,
   requirements section 12). This also confirms the ink polarity, and the row placement: the whole
   line sits in its `cy` rows (measured, requirements 12.2, P3).
@@ -649,7 +649,7 @@ The results are in requirements section 12.2. Their design is in the sections ab
 - **P1 (BMP):** one 1-bit BMP, palette grey 192 and ink black, at every depth. See "BMP layout"
   and "Colours".
 - **P2 (LOGFONT):** one message LOGFONT, with its weight set to 400 or 700. See "The LOGFONT".
-- **P3 (glyph rows):** the bitmap is `cx` by `cy` and `TextOutA` at (0, 0) holds the whole line.
+- **P3 (line rows):** the bitmap is `cx` by `cy` and `TextOutA` at (0, 0) holds the whole line.
   Stage 2 keeps every row. See "Data passed between stages" and "The GDI sequence".
 
 ## Requirement issues and design decisions
@@ -665,7 +665,7 @@ Each is a design decision, not an owner question.
    under that limit. So no chunking is built. The `UsageError` is a safety net.
 3. **Round trips per line.** About 10 calls to draw and read a line, plus about 4 cleanup calls.
    Nothing in the design depends on the cost, but the docs must state it once measured.
-4. **The glyph cache is `Scene._glyphs`.** The BigText reads it across packages, as `setstate`
+4. **The line mask cache is `Scene._line_masks`.** The BigText reads it across packages, as `setstate`
    already writes `scene._wallpaper`. A public attribute would add an API name that the docs test
    would then require.
 5. **Ink and advance.** The bitmap is `cx` wide (the advance). The design assumes ink never runs
@@ -675,7 +675,7 @@ Each is a design decision, not an owner question.
    height tall. This is allowed, since the text has characters, and it needs no extra check.
 7. **Unverified facts this design uses:**
    - `renderer.py` calls `scene.run(session, video)` once per scene it renders (`renderer.py:97`).
-     The glyph cache relies on it. Checked by Claude Code, 2026-12-03.
+     The line mask cache relies on it. Checked by Claude Code, 2026-12-03.
    - The `scene-api.md` heading "What makes a capture stale" exists (line 369), as R10.3 says.
      Checked by Claude Code.
    - `test_anim_docs.py` execs each `python` block of the listed pages without a VM and asserts it
@@ -707,7 +707,7 @@ Files and sections that change with the code (R10). The tasks phase writes them.
     pixel of text, and Python may scale Windows' own 1x pixels and place them, but never draws a
     letter (Q1).
   - Section 11 ("A picture viewer of art98's own"): one paragraph on BigText as a Picture built
-    from Windows' glyphs, and the two-stage model as a note (R10.5).
+    from Windows' line masks, and the two-stage model as a note (R10.5).
   - A new section 20, "BigText is a thin layer over `Picture`": Decision 2, and the reason for no
     `bigtext` state app. It records that the BMP is one 1-bit palette image, which blends at every
     depth, so a saved BigText has no depth caveat (P1).

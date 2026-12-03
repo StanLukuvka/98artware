@@ -320,7 +320,7 @@ sent, because Windows 98's `LoadImage` can crash in 16-bit code on a cut-short f
 98 has nothing that does the job, and keep it in `guest/` with the agent's toolchain.
 
 [BigText](../scenes/scene-api.md#bigtext) is a `Picture` too. It builds its BMP from Windows' own
-glyphs in two stages. Stage 1 (`core/art98/guest/glyphs.py`) reads each line from Windows as a 1-bit
+line masks in two stages. Stage 1 (`core/art98/guest/text_mask.py`) reads each line from Windows as a 1-bit
 mask, drawn off screen. Stage 2 (`core/art98/base/bigtext_image.py`) is pure Python: it scales and
 lays out the masks, and writes the BMP. See [decision 20](#20-bigtext-is-a-thin-layer-over-picture).
 
@@ -474,7 +474,7 @@ the window's brush colour, 184, so the picture still blends. A 1-bit palette wit
 did not blend at 16 bits, so the grey is the same at every depth.
 
 **For new work.** A new display-text object builds its image once and passes it to `Picture`. Store
-the finished picture in a state, not the recipe for it. Keep the Windows glyph read separate from the
+the finished picture in a state, not the recipe for it. Keep the Windows line-mask read separate from the
 pure Python layout, so the layout can be tested with no guest.
 
 ## Not built, on purpose or not yet

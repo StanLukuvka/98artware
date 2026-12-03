@@ -1,4 +1,4 @@
-"""BigText on the real image: the glyphs, the blend, the window and the state round trip.
+"""BigText on the real image: the line masks, the blend, the window and the state round trip.
 
 Needs the prepared image and a running service, as test_stage.py does, and skips
 the same way without them. Every test releases the VM when it ends (`booted`, or
@@ -14,7 +14,7 @@ from art98.anim import Picture, Scene, render
 from art98.base.bigtext_image import make_bmp
 from art98.cli import _load_scene
 from art98.errors import UsageError
-from art98.guest import glyphs, win32
+from art98.guest import text_mask, win32
 from art98.guest.guestfiles import check_bmp
 from test_stage import attached, pytestmark  # noqa: F401  (also brings the skip marks)
 
@@ -94,7 +94,7 @@ def test_each_font_size_gives_the_line_height_in_the_table(booted):
     # Read with GetTextExtentPoint32A on the real image: the guest's line heights.
     heights = {8: 13, 10: 16, 12: 20, 14: 24, 18: 29, 24: 37}
     for font_size, expected in heights.items():
-        mask = glyphs.line_mask(booted.bridge, {}, "Hg", font_size, False)
+        mask = text_mask.line_mask(booted.bridge, {}, "Hg", font_size, False)
         assert mask.height == expected, font_size
 
 
@@ -109,7 +109,7 @@ def test_a_stage_one_mask_matches_the_same_text_drawn_on_a_dialog_exactly(
         tmp_path,
         "dialog.ppm",
     )
-    mask = glyphs.line_mask(booted.bridge, {}, text, 8, False)
+    mask = text_mask.line_mask(booted.bridge, {}, text, 8, False)
     assert find_ink(screen, mask, (200, 150, 560, 290)) is not None
 
 
@@ -125,18 +125,18 @@ def test_bold_matches_the_dialog_title_bar_and_regular_matches_its_message_area(
         tmp_path,
         "bold.ppm",
     )
-    bold = glyphs.line_mask(booted.bridge, {}, title, 8, True)
+    bold = text_mask.line_mask(booted.bridge, {}, title, 8, True)
     assert (
         find_ink(screen, bold, (200, 150, 560, 172), ink=WHITE_AT_16_BITS) is not None
     )
-    regular = glyphs.line_mask(booted.bridge, {}, "Body", 8, False)
+    regular = text_mask.line_mask(booted.bridge, {}, "Body", 8, False)
     assert find_ink(screen, regular, (200, 150, 560, 290)) is not None
 
 
 def test_scale_six_is_the_one_to_one_output_with_each_pixel_a_six_by_six_block(
     booted,
 ):
-    mask = glyphs.line_mask(booted.bridge, {}, "Scale", 8, False)
+    mask = text_mask.line_mask(booted.bridge, {}, "Scale", 8, False)
     small, small_size = make_bmp([mask], 1)
     big, big_size = make_bmp([mask], 6)
     assert big_size == (mask.ink_width * 6 + 24, mask.height * 6 + 24)
@@ -156,7 +156,7 @@ def test_the_ink_extent_at_one_to_one_equals_ink_width_not_the_advance_width(
         tmp_path,
         "extent.ppm",
     )
-    mask = glyphs.line_mask(booted.bridge, {}, text, 8, False)
+    mask = text_mask.line_mask(booted.bridge, {}, text, 8, False)
     assert find_ink(screen, mask, (200, 150, 560, 290)) is not None
     assert mask.ink_width < mask.width
 
@@ -321,7 +321,7 @@ def test_the_cost_of_one_stage_one_line_and_of_add_is_measured(booted, tmp_path)
 
     host = cpu_pressure()
     start = time.monotonic()
-    glyphs.line_mask(booted.bridge, {}, "Timing line", 8, False)
+    text_mask.line_mask(booted.bridge, {}, "Timing line", 8, False)
     stage_one = time.monotonic() - start
 
     timed = {}

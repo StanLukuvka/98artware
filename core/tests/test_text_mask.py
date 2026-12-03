@@ -4,7 +4,7 @@ import struct
 
 import pytest
 from art98.errors import GuestError, UsageError
-from art98.guest import glyphs
+from art98.guest import text_mask
 from art98.guest.bridge import CallResult
 from art98.guest.protocol import Out
 from test_picture import GuestWithFiles
@@ -76,7 +76,7 @@ def names(guest):
 
 
 def test_the_gdi_calls_run_in_the_order_of_the_design(guest):
-    glyphs.line_mask(guest, {}, "Hi", 8, False)
+    text_mask.line_mask(guest, {}, "Hi", 8, False)
     assert names(guest) == [
         "SystemParametersInfoA",
         "CreateCompatibleDC",
@@ -101,50 +101,50 @@ def test_a_failing_create_bitmap_raises_guest_error_and_still_runs_the_cleanup_c
 ):
     guest.fail = "CreateBitmap"
     with pytest.raises(GuestError, match=r"CreateBitmap returned 0 \(error 87\)"):
-        glyphs.line_mask(guest, {}, "Hi", 8, False)
+        text_mask.line_mask(guest, {}, "Hi", 8, False)
     after = names(guest)[names(guest).index("CreateBitmap") + 1 :]
     assert after == ["SelectObject", "DeleteObject", "DeleteDC"]
 
 
 def test_a_line_drawn_twice_in_one_render_costs_one_round_trip(guest):
     cache = {}
-    glyphs.line_mask(guest, cache, "Hi", 8, False)
+    text_mask.line_mask(guest, cache, "Hi", 8, False)
     count = len(guest.calls)
-    glyphs.line_mask(guest, cache, "Hi", 8, False)
+    text_mask.line_mask(guest, cache, "Hi", 8, False)
     assert len(guest.calls) == count
 
 
 def test_a_different_font_size_or_weight_costs_another_round_trip(guest):
     cache = {}
-    glyphs.line_mask(guest, cache, "Hi", 8, False)
-    glyphs.line_mask(guest, cache, "Hi", 8, True)
-    glyphs.line_mask(guest, cache, "Hi", 10, False)
+    text_mask.line_mask(guest, cache, "Hi", 8, False)
+    text_mask.line_mask(guest, cache, "Hi", 8, True)
+    text_mask.line_mask(guest, cache, "Hi", 10, False)
     assert names(guest).count("GetDIBits") == 3
 
 
 def test_the_metrics_are_read_once_per_render_not_once_per_line(guest):
     cache = {}
-    glyphs.line_mask(guest, cache, "Hi", 8, False)
-    glyphs.line_mask(guest, cache, "Bye", 8, False)
+    text_mask.line_mask(guest, cache, "Hi", 8, False)
+    text_mask.line_mask(guest, cache, "Bye", 8, False)
     assert names(guest).count("SystemParametersInfoA") == 1
 
 
 def test_the_logfont_copy_sets_height_width_and_weight_at_the_design_offsets(guest):
-    glyphs.line_mask(guest, {}, "Hi", 8, False)
+    text_mask.line_mask(guest, {}, "Hi", 8, False)
     regular = guest.records[-1]
     assert struct.unpack_from("<i", regular, 0)[0] == -11
     assert struct.unpack_from("<i", regular, 4)[0] == 0
     assert struct.unpack_from("<i", regular, 16)[0] == 400
     assert regular[8:16] == LOGFONT[8:16] and regular[20:] == LOGFONT[20:]
 
-    glyphs.line_mask(guest, {}, "Hi", 24, True)
+    text_mask.line_mask(guest, {}, "Hi", 24, True)
     bold = guest.records[-1]
     assert struct.unpack_from("<i", bold, 0)[0] == -32
     assert struct.unpack_from("<i", bold, 16)[0] == 700
 
 
 def test_one_get_dibits_per_line_with_a_buffer_of_cy_times_row_bytes(guest):
-    glyphs.line_mask(guest, {}, "Hi", 8, False)
+    text_mask.line_mask(guest, {}, "Hi", 8, False)
     args = [args for name, args in guest.calls if name == "GetDIBits"]
     assert len(args) == 1
     out = args[0][4]
@@ -155,7 +155,7 @@ def test_one_get_dibits_per_line_with_a_buffer_of_cy_times_row_bytes(guest):
 
 def test_a_line_wider_than_one_read_raises_usage_error_before_get_dibits(guest):
     with pytest.raises(UsageError, match="at most 1760"):
-        glyphs.line_mask(guest, {}, "M" * 1000, 24, False)
+        text_mask.line_mask(guest, {}, "M" * 1000, 24, False)
     assert "GetDIBits" not in names(guest)
 
 
@@ -163,7 +163,7 @@ def test_a_zero_bit_is_ink_in_the_mask(guest):
     data = bytearray(b"\xff" * 52)  # 13 rows of 4 bytes, all white
     data[0] = 0x7F  # the leftmost pixel of row 0 is bit 7: a 0 bit
     guest.pixels = bytes(data)
-    mask = glyphs.line_mask(guest, {}, "Hi", 8, False)
+    mask = text_mask.line_mask(guest, {}, "Hi", 8, False)
     assert mask.rows[0][0] == 1
     assert mask.rows[0][1] == 0
     assert mask.height == 13
@@ -175,9 +175,9 @@ def test_a_short_get_dibits_reply_raises_guest_error_naming_the_line(guest):
     with pytest.raises(
         GuestError, match="GetDIBits returned 5 of 13 lines for line 'Hi'"
     ):
-        glyphs.line_mask(guest, {}, "Hi", 8, False)
+        text_mask.line_mask(guest, {}, "Hi", 8, False)
 
 
 def test_stage_one_opens_no_window(guest):
-    glyphs.line_mask(guest, {}, "Hi", 8, False)
+    text_mask.line_mask(guest, {}, "Hi", 8, False)
     assert not any("Window" in name for name in names(guest))

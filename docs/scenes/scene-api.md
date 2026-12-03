@@ -830,7 +830,7 @@ class OnePicture(Scene):
 ## BigText
 
 ```text
-BigText(text, *, font_size=8, font_scale=6, bold=False, title=None, at=None)
+BigText(text, *, font_size=8, font_scale=1, bold=False, title=None, at=None)
 ```
 
 `BigText` draws Windows' own text at a whole-number scale, in a `Picture` window. Windows draws every
@@ -845,7 +845,7 @@ title, or two sizes in one window belong in an image window.
   Windows-1252. A bare `\r` and any other control character are refused.
 - `font_size`: the point size Windows uses. One of 8, 10, 12, 14, 18 or 24. The default is 8.
 - `font_scale`: a whole number from 1, the number of output pixels per Windows pixel. The default is
-  6. A float, even `6.0`, and `True` are refused.
+  1. A float, even `6.0`, and `True` are refused.
 - `bold`: `True` draws Windows' bold face. The default is `False`. Python never makes text bold itself.
 - `title`: the window's title. The default is the first line of `text`, and `title=` changes it. Windows
   clips a long title on the title bar, but the window keeps the whole title.

@@ -13,7 +13,7 @@ from art98.anim import Scene
 from art98.base.bigtext_image import LineMask
 from art98.base.space import DesktopSpace, Metrics, PlacementWarning
 from art98.errors import UsageError
-from art98.guest import glyphs, guestfiles, win32
+from art98.guest import guestfiles, text_mask, win32
 from art98.guest.bridge import CallResult
 from art98.guest.guestfiles import check_bmp
 from art98.state import load_state
@@ -40,9 +40,9 @@ def fake_line_mask(guest, cache, text, font_size, bold):
 
 
 @pytest.fixture(autouse=True)
-def fake_viewer_and_glyphs(monkeypatch):
+def fake_viewer_and_text_mask(monkeypatch):
     monkeypatch.setattr(guestfiles, "viewer", lambda: b"MZ view")
-    monkeypatch.setattr(glyphs, "line_mask", fake_line_mask)
+    monkeypatch.setattr(text_mask, "line_mask", fake_line_mask)
 
 
 @pytest.fixture
@@ -203,8 +203,12 @@ def test_the_default_position_is_one_hundred_by_one_hundred():
     assert BigText("x")._at == (100, 100)
 
 
+def test_font_scale_defaults_to_one():
+    assert BigText("x")._font_scale == 1
+
+
 def test_attach_sets_the_image_name_and_bytes_together(guest):
-    _scene, big = run_big(guest, "x")
+    _scene, big = run_big(guest, "x", font_scale=6)
     assert big.image == Path("bigtext.bmp")
     assert check_bmp(big._image_data) == big.image_size
     assert big.image_size == (30, 36)
@@ -217,7 +221,7 @@ def test_source_stays_none_so_the_scene_records_no_dependency(guest):
 
 
 def test_the_window_is_sized_to_the_bmp_plus_the_frame(guest):
-    run_big(guest, "x")
+    run_big(guest, "x", font_scale=6)
     # The 30 by 36 picture plus the 8 by 27 frame, opened at the default (100, 100).
     assert any(" 100 100 38 63 " in command for command in guest.spawned)
 
@@ -283,17 +287,17 @@ def test_scene_add_records_no_dependency_for_a_bigtext(guest):
     assert scene._deps == {}
 
 
-def test_scene_run_leaves_the_glyph_cache_empty_after_an_error(guest):
+def test_scene_run_leaves_the_line_mask_cache_empty_after_an_error(guest):
     seen = {}
 
     class Breaks(Scene):
         def construct(self):
             self.add(BigText("x"))
-            seen["filled"] = len(self._glyphs)
+            seen["filled"] = len(self._line_masks)
             raise RuntimeError("the scene broke")
 
     scene = Breaks()
     with pytest.raises(RuntimeError, match="the scene broke"):
         scene.run(Session(guest), FakeVideo(guest))
     assert seen["filled"] > 0
-    assert scene._glyphs == {}
+    assert scene._line_masks == {}

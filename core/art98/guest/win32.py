@@ -167,7 +167,7 @@ def frame_size(guest, width: int, height: int) -> tuple[int, int]:
         struct.pack("<iiii", 0, 0, width, height), WS_OVERLAPPEDWINDOW, 0, 0
     )
     if result.value == 0:
-        raise GuestError("stage 1: AdjustWindowRectEx returned 0")
+        raise GuestError("AdjustWindowRectEx returned 0")
     left, top, right, bottom = struct.unpack("<iiii", result.buffers[0])
     return right - left, bottom - top
 

@@ -8,6 +8,9 @@ tasks checkpoint comes before any implementation. Nothing here runs `art98 up`, 
 Scope for v1: BigText draws whole lines, one stage 1 call per line. There is no per-letter drawing,
 no glyph atlas and no disk cache. No task adds anything the design does not ask for.
 
+Owner change (2026-12-04): `font_scale` defaults to 1, not 6. Tests that rely on the old default pass
+`font_scale=6` explicitly.
+
 ## How to read this list
 
 - `UNIT` is the check command for every task unless it names a narrower one:
@@ -49,7 +52,7 @@ no glyph atlas and no disk cache. No task adds anything the design does not ask 
   - Add `frame_size(guest, width: int, height: int) -> tuple[int, int]`. It calls
     `guest.user32.AdjustWindowRectEx(struct.pack("<iiii", 0, 0, width, height), WS_OVERLAPPEDWINDOW, 0, 0)`.
     The reply rect is `buffers[0]`, unpacked as `<iiii`, and the result is `(right - left, bottom - top)`.
-    A `0` return raises `GuestError` with the text `stage 1: AdjustWindowRectEx returned 0`.
+    A `0` return raises `GuestError` with the text `BigText: AdjustWindowRectEx returned 0`.
     Passing the rect as bytes and reading `buffers[0]` follows `normal_rect` in the same file, which
     does the same with `GetWindowPlacement`.
   - Tests (in `test_win32.py`, using its existing `Guest` and `Result` classes):
@@ -85,7 +88,7 @@ no glyph atlas and no disk cache. No task adds anything the design does not ask 
       properties `width` (`len(rows[0])`, or 0 with no rows), `ink_start` (leftmost ink column, or 0),
       `ink_width` (rightmost minus leftmost plus 1, or 0).
     - Constants `PADDING = 12`, `GREY = (192, 192, 192)`, `INK = (0, 0, 0)`.
-    - `make_bmp(lines: Sequence[LineMask], scale: int) -> tuple[bytes, tuple[int, int]]`. It returns
+    - `make_bmp(masks: Sequence[LineMask], scale: int) -> tuple[bytes, tuple[int, int]]`. It returns
       the BMP bytes and `(out_w, out_h)`. Steps 1 to 7 of design "Steps" apply exactly:
       `W = max(ink_width) * scale`, `out_w = W + 2*PADDING`, `out_h = n*H*scale + 2*PADDING`,
       `left_k = PADDING + (W - ink_k*scale) // 2`, `top_k = PADDING + k*H*scale`, and each set mask
@@ -122,8 +125,8 @@ no glyph atlas and no disk cache. No task adds anything the design does not ask 
 
 ### Wave 2: stage 1 and the render cache
 
-- [x] 4. Stage 1: `glyphs.py`, one line read through GDI
-  - Files: `core/art98/guest/glyphs.py` (new), `core/tests/test_glyphs.py` (new).
+- [x] 4. Stage 1: `text_mask.py`, one line read through GDI
+  - Files: `core/art98/guest/text_mask.py` (new), `core/tests/test_text_mask.py` (new).
   - Depends on the names from tasks 1, 2 and 3. Import them, do not redefine them.
   - Build what design "Stage 1" describes, with these names:
     - `FONT_HEIGHTS = {8: -11, 10: -13, 12: -16, 14: -19, 18: -24, 24: -32}`.
@@ -131,7 +134,7 @@ no glyph atlas and no disk cache. No task adds anything the design does not ask 
       It checks the cache first, keyed `("logfont",)` for the 60-byte LOGFONT and
       `(text, font_size, bold)` for the mask.
     - Internal `_logfont`, `_read_line`, and `_check(result, call)`. `_check` raises `GuestError`
-      with the text `stage 1: <call> returned 0 (error <n>)`, where `<n>` is the failed call's own
+      with the text `BigText: <call> returned 0 (error <n>)`, where `<n>` is the failed call's own
       `result.last_error`. The agent returns the last error with every call (`CallResult.last_error`,
       `bridge.py`), so no separate `GetLastError` call is made; a second call would read a different
       error.
@@ -145,7 +148,7 @@ no glyph atlas and no disk cache. No task adds anything the design does not ask 
       `BridgeTimeout`, which pass through.
     - `FONT_HEIGHTS` is the only font size table. A `font_size` outside it is handled by the caller
       (task 6); `line_mask` may assume a valid size.
-  - Tests (in `test_glyphs.py`). The stand-in is a subclass of `GuestWithFiles` from `test_picture.py`,
+  - Tests (in `test_text_mask.py`). The stand-in is a subclass of `GuestWithFiles` from `test_picture.py`,
     with `do_` hooks for the GDI and metrics calls, taught only from design section 12:
     - `test_the_gdi_calls_run_in_the_order_of_the_design`
     - `test_a_failing_create_bitmap_raises_guest_error_and_still_runs_the_cleanup_calls`
@@ -158,22 +161,22 @@ no glyph atlas and no disk cache. No task adds anything the design does not ask 
     - `test_a_zero_bit_is_ink_in_the_mask`
     - `test_a_short_get_dibits_reply_raises_guest_error_naming_the_line`
     - `test_stage_one_opens_no_window`: no `CreateWindow`-style call is recorded (R7.9).
-  - Check: `uv run python -m pytest core/tests/test_glyphs.py -q`, then the ruff line. Also confirm
-    `test_win32.py` still passes, so no GDI constant is defined in `glyphs.py`.
+  - Check: `uv run python -m pytest core/tests/test_text_mask.py -q`, then the ruff line. Also confirm
+    `test_win32.py` still passes, so no GDI constant is defined in `text_mask.py`.
   - Requires: 1, 2, 3.
   - Covers: 3.1, 3.2, 3.3, 3.4, 3.5, 7.9, 8.1 (width refusal), 8.3, 9 (stage 1 unit list).
 
-- [x] 5. The glyph cache on `Scene`
+- [x] 5. The line mask cache on `Scene`
   - Files: `core/art98/anim/scene.py`, `core/tests/test_anim.py`.
-  - Set `self._glyphs: dict = {}` in `Scene.__init__`, next to `self._wallpaper`. In `Scene.run`, set it to
+  - Set `self._line_masks: dict = {}` in `Scene.__init__`, next to `self._wallpaper`. In `Scene.run`, set it to
     `{}` at the start, and clear it in a `finally` that wraps the whole run after the session is set, so it
     is empty when a render ends or fails. `run` currently has no `try`/`finally`, so add one.
-    Add no public name. The cache is read through `scene._glyphs`, as `setstate` reads `scene._wallpaper`.
+    Add no public name. The cache is read through `scene._line_masks`, as `setstate` reads `scene._wallpaper`.
   - Tests (in `test_anim.py`, using the `FakeSession` and `FakeVideo` pattern of `test_picture.py`'s
     `run` helper):
-    - `test_the_glyph_cache_is_empty_at_the_start_of_a_render`
-    - `test_the_glyph_cache_is_empty_after_a_render_that_finished`
-    - `test_the_glyph_cache_is_empty_after_a_render_that_failed`
+    - `test_the_line_mask_cache_is_empty_at_the_start_of_a_render`
+    - `test_the_line_mask_cache_is_empty_after_a_render_that_finished`
+    - `test_the_line_mask_cache_is_empty_after_a_render_that_failed`
   - Check: `uv run python -m pytest core/tests/test_anim.py -q`, then the ruff line.
   - Requires: none.
   - Covers: 3.5 (cache lifetime).
@@ -197,7 +200,7 @@ no glyph atlas and no disk cache. No task adds anything the design does not ask 
       and `font_scale >= 1`, so a `bool` and a `float` (even `6.0`) are refused. The `bold` check uses
       `type(bold) is bool`.
     - `attach(scene)` runs design "`attach(scene)`" in order: stage 1 per line through
-      `glyphs.line_mask(scene.guest, scene._glyphs, line, self._font_size, self._bold)`, then
+      `text_mask.line_mask(scene.guest, scene._line_masks, line, self._font_size, self._bold)`, then
       `bigtext_image.make_bmp(masks, self._font_scale)`, then `win32.frame_size(scene.guest, *image_size)`,
       then raises each side to `scene.space.metrics.min_track` (R6.8), then the work-area check, then sets `self._size`, `self.image`, `self._image_data`, `self.image_size`
       together, then `super().attach(scene)`. Nothing opens a window before `super().attach`.
@@ -209,7 +212,7 @@ no glyph atlas and no disk cache. No task adds anything the design does not ask 
     missing from `scene-api.md`. This task therefore adds the name `BigText` in the existing signature
     list, as a `text` block, not a `python` block. The full section waits for task 8.
   - Tests (in `test_bigtext.py`). Use `GuestWithFiles` from `test_picture.py`. Patch
-    `guestfiles.viewer` in an autouse fixture, as `test_picture.py` does. Patch `glyphs.line_mask` to
+    `guestfiles.viewer` in an autouse fixture, as `test_picture.py` does. Patch `text_mask.line_mask` to
     return a `LineMask` made by hand, so stage 1 is not needed:
     - `test_every_refusal_in_the_table_raises_usage_error_with_its_message`: one case per row of the table.
     - `test_a_refused_argument_leaves_no_window_on_the_guest`: the stand-in records no spawn.
@@ -238,7 +241,8 @@ no glyph atlas and no disk cache. No task adds anything the design does not ask 
       `bigtext.bmp`, and its bytes pass `check_bmp`.
     - `test_load_state_reads_a_saved_bigtext_as_a_picture`: `isinstance(..., Picture)` holds.
     - `test_scene_add_records_no_dependency_for_a_bigtext`
-    - `test_scene_run_leaves_the_glyph_cache_empty_after_an_error`
+    - `test_scene_run_leaves_the_line_mask_cache_empty_after_an_error`
+    - `test_the_default_font_scale_is_one`: `BigText("x")` has `font_scale` 1 (owner change, 2026-12-04).
     - `test_the_bigtext_name_is_in_the_scene_api_docs`: this is covered by `test_anim_docs.py` after
       the name line lands. Do not add a duplicate test.
   - Check: `uv run python -m pytest core/tests/test_bigtext.py core/tests/test_anim_docs.py core/tests/test_win32.py -q`,
@@ -301,7 +305,7 @@ touches a different file, so they can run in parallel.
   - Section 1, "For new work": add the pixel rule (Q1): Windows draws every pixel of text, and Python may
     scale Windows' own 1x pixels and place them, but never draws a letter.
   - Section 11 ("A picture viewer of art98's own"): one paragraph on BigText as a `Picture` built from
-    Windows' glyphs, with the two stages as a note (R10.5).
+    Windows' line masks, with the two stages as a note (R10.5).
   - A new section after the last existing one: "BigText is a thin layer over `Picture`" (Decision 2).
     It records the reason for no `bigtext` state app, and that the BMP is one 1-bit palette image that
     blends at every depth (P1). The section number is not confirmed: the design said 20, but the file was
@@ -418,7 +422,7 @@ one task. R3.6, R7.7 and R7.10 are covered by documentation or a git check, not 
 
 This is a note for the owner. The skill lives outside this repository, so no task edits it.
 
-- The signature: `BigText(text, *, font_size=8, font_scale=6, bold=False, title=None, at=None)`.
+- The signature: `BigText(text, *, font_size=8, font_scale=1, bold=False, title=None, at=None)`.
 - `font_size` is one of 8, 10, 12, 14, 18 or 24 (points). `font_scale` is a whole number from 1.
   These are two arguments: the size is Windows' and the scale is Python's.
 - `bold` is `True` or `False`. Windows draws the bold, and Python never adds one.
@@ -459,5 +463,5 @@ These do not block the work. Each one needs a decision or a check at the point n
 7. **R6.5 has a check only in the VM list.** The resizable frame is checked by the window-style read in
    task 7. No unit test covers it.
 8. **Test stand-ins need GDI hooks.** `GuestWithFiles` has none for `CreateCompatibleDC`, `TextOutA` and the
-   other GDI calls. Task 4 adds `do_` hooks in a subclass inside `test_glyphs.py`, taught only from design
+   other GDI calls. Task 4 adds `do_` hooks in a subclass inside `test_text_mask.py`, taught only from design
    section 12. This is a subclass, not a new fake class, but the owner should confirm it.

@@ -33,7 +33,7 @@ FONT_HEIGHTS = {8: -11, 10: -13, 12: -16, 14: -19, 18: -24, 24: -32}
 
 
 def line_mask(guest, cache: dict, text: str, font_size: int, bold: bool) -> LineMask:
-    """The 1x mask of one line. `cache` is the render's glyph cache: a line drawn
+    """The 1x mask of one line. `cache` is the render's line mask cache: a line drawn
     twice in one render costs one read, and the metrics are read once."""
     key = (text, font_size, bold)
     if key not in cache:
@@ -46,7 +46,7 @@ def _logfont(guest, cache: dict) -> bytes:
     if ("logfont",) not in cache:
         metrics = bytearray(NCM_SIZE)
         struct.pack_into("<I", metrics, 0, NCM_SIZE)  # cbSize
-        result = _run(
+        result = _call_nonzero(
             "SystemParametersInfoA",
             guest.user32.SystemParametersInfoA,
             SPI_GETNONCLIENTMETRICS,
@@ -60,21 +60,23 @@ def _logfont(guest, cache: dict) -> bytes:
 
 
 def _read_line(
-    guest, logfont: bytes, text: str, font_size: int, bold: bool
+    guest, message_logfont: bytes, text: str, font_size: int, bold: bool
 ) -> LineMask:
     gdi = guest.gdi32
-    record = bytearray(logfont)
-    struct.pack_into("<i", record, LF_HEIGHT, FONT_HEIGHTS[font_size])
-    struct.pack_into("<i", record, LF_WIDTH, 0)  # GDI picks the width from the height
-    struct.pack_into("<i", record, LF_WEIGHT, 700 if bold else 400)
+    logfont = bytearray(message_logfont)
+    struct.pack_into("<i", logfont, LF_HEIGHT, FONT_HEIGHTS[font_size])
+    struct.pack_into("<i", logfont, LF_WIDTH, 0)  # GDI picks the width from the height
+    struct.pack_into("<i", logfont, LF_WEIGHT, 700 if bold else 400)
     probe = text or "M"  # an empty line still needs a line height
     dc = font = bmp = 0
     restore_font = restore_bmp = None  # set only once the object is selected
     try:
-        dc = _run("CreateCompatibleDC", gdi.CreateCompatibleDC, 0).value
-        font = _run("CreateFontIndirectA", gdi.CreateFontIndirectA, bytes(record)).value
-        restore_font = _run("SelectObject", gdi.SelectObject, dc, font).value
-        size = _run(
+        dc = _call_nonzero("CreateCompatibleDC", gdi.CreateCompatibleDC, 0).value
+        font = _call_nonzero(
+            "CreateFontIndirectA", gdi.CreateFontIndirectA, bytes(logfont)
+        ).value
+        restore_font = _call_nonzero("SelectObject", gdi.SelectObject, dc, font).value
+        size = _call_nonzero(
             "GetTextExtentPoint32A",
             gdi.GetTextExtentPoint32A,
             dc,
@@ -83,13 +85,13 @@ def _read_line(
             Out(8),
         )
         cx, cy = struct.unpack("<ii", size.buffers[0])
-        bmp = _run("CreateBitmap", gdi.CreateBitmap, cx, cy, 1, 1, 0).value
-        restore_bmp = _run("SelectObject", gdi.SelectObject, dc, bmp).value
-        _run("PatBlt", gdi.PatBlt, dc, 0, 0, cx, cy, WHITENESS)
+        bmp = _call_nonzero("CreateBitmap", gdi.CreateBitmap, cx, cy, 1, 1, 0).value
+        restore_bmp = _call_nonzero("SelectObject", gdi.SelectObject, dc, bmp).value
+        _call_nonzero("PatBlt", gdi.PatBlt, dc, 0, 0, cx, cy, WHITENESS)
         if text:
-            _run("TextOutA", gdi.TextOutA, dc, 0, 0, text, len(text))
+            _call_nonzero("TextOutA", gdi.TextOutA, dc, 0, 0, text, len(text))
         # The bitmap must leave every DC before GetDIBits reads it.
-        _run("SelectObject", gdi.SelectObject, dc, restore_bmp)
+        _call_nonzero("SelectObject", gdi.SelectObject, dc, restore_bmp)
         restore_bmp = None
         row_bytes = (cx + 31) // 32 * 4
         if cy * row_bytes > MAX_BLOB:
@@ -111,7 +113,7 @@ def _read_line(
         )
         if bits.value < cy:
             raise GuestError(
-                f"stage 1: GetDIBits returned {bits.value} of {cy} lines for line {text!r}"
+                f"BigText: GetDIBits returned {bits.value} of {cy} lines for line {text!r}"
             )
         data = bits.buffers[0]  # GDI fills the pixels first: argument order
         # A black text pixel is a 0 bit, so ink is the inverse of the bit.
@@ -135,7 +137,7 @@ def _bitmapinfo(cx: int, cy: int) -> bytes:
 
 def _check(result: CallResult, name: str) -> CallResult:
     if result.value == 0:
-        raise GuestError(f"stage 1: {name} returned 0 (error {result.last_error})")
+        raise GuestError(f"BigText: {name} returned 0 (error {result.last_error})")
     return result
 
 
@@ -146,10 +148,10 @@ def _call(name: str, function, *args) -> CallResult:
     except (GuestCrashed, BridgeTimeout):
         raise
     except BridgeError as error:
-        raise GuestError(f"stage 1: {name} failed: {error}") from error
+        raise GuestError(f"BigText: {name} failed: {error}") from error
 
 
-def _run(name: str, function, *args) -> CallResult:
+def _call_nonzero(name: str, function, *args) -> CallResult:
     """A call whose 0 return is a failure."""
     return _check(_call(name, function, *args), name)
 

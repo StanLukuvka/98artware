@@ -1,6 +1,6 @@
 """Stage 2 of BigText: scales line masks into one 1-bit BMP. Pure Python.
 
-No guest call and no file access. Stage 1 (`guest/glyphs.py`) gives the masks;
+No guest call and no file access. Stage 1 (`guest/text_mask.py`) gives the masks;
 `make_bmp` lays them out and writes the picture `Picture` shows.
 """
 
@@ -44,22 +44,23 @@ class LineMask:
         return columns[-1] - columns[0] + 1 if columns else 0
 
 
-def make_bmp(lines: Sequence[LineMask], scale: int) -> tuple[bytes, tuple[int, int]]:
+def make_bmp(masks: Sequence[LineMask], scale: int) -> tuple[bytes, tuple[int, int]]:
     """The BMP bytes and their (width, height) in output pixels.
 
     Each mask pixel becomes a `scale` by `scale` block. Every line is centred on
     its ink, and lines stack at `height * scale` apart.
     """
-    if not lines:
+    if not masks:
         raise ValueError("make_bmp needs at least one line")
-    height = lines[0].height
-    for line in lines:
-        if line.height != height:
-            raise ValueError(f"line masks differ in height: {line.height} and {height}")
-    ink = [line.ink_width for line in lines]
-    widest = max(ink) * scale
+    height = masks[0].height
+    for mask in masks:
+        if mask.height != height:
+            raise ValueError(f"line masks differ in height: {mask.height} and {height}")
+    # Units: ink_widths are 1x mask pixels; widest and the output sizes are output pixels.
+    ink_widths = [mask.ink_width for mask in masks]
+    widest = max(ink_widths) * scale
     out_w = widest + 2 * PADDING
-    out_h = len(lines) * height * scale + 2 * PADDING
+    out_h = len(masks) * height * scale + 2 * PADDING
     stride = ((out_w + 31) // 32) * 4
     # Bit 0 is palette entry 0 (grey). Rows are stored bottom-up, as BMP wants.
     pixels = bytearray(stride * out_h)
@@ -67,12 +68,12 @@ def make_bmp(lines: Sequence[LineMask], scale: int) -> tuple[bytes, tuple[int, i
     def set_ink(x: int, y: int) -> None:
         pixels[(out_h - 1 - y) * stride + x // 8] |= 0x80 >> (x % 8)
 
-    for k, line in enumerate(lines):
-        left = PADDING + (widest - ink[k] * scale) // 2
+    for k, mask in enumerate(masks):
+        left = PADDING + (widest - ink_widths[k] * scale) // 2
         top = PADDING + k * height * scale
-        start = line.ink_start
-        for r, row in enumerate(line.rows):
-            for j in range(ink[k]):
+        start = mask.ink_start
+        for r, row in enumerate(mask.rows):
+            for j in range(ink_widths[k]):
                 if row[start + j] != 1:
                     continue
                 for dy in range(scale):

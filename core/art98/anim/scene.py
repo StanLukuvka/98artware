@@ -225,9 +225,9 @@ class Scene:
         self._section_mark: tuple[int, int] = (0, 0)
         # The wallpaper the last Set applied, and its style: see `get_state`.
         self._wallpaper: tuple[FileRef, str] | None = None
-        # The glyph cache of the render: BigText's stage 1 masks and the LOGFONT. Empty
-        # outside `run`: see `run` and `core/art98/guest/glyphs.py`.
-        self._glyphs: dict = {}
+        # The line masks of the render: BigText's stage 1 masks and the LOGFONT. Empty
+        # outside `run`: see `run` and `core/art98/guest/text_mask.py`.
+        self._line_masks: dict = {}
 
     # ---- what a scene writes ----
 
@@ -260,13 +260,13 @@ class Scene:
             warn_desktop(scene_run_desktop_notes, 2)
         self._scene_desktop = self.desktop
         self._scene_desktop_parts = scene_run_desktop_parts
-        self._glyphs = {}
+        self._line_masks = {}
         try:
             self._play(session, video)
         finally:
             self._scene_desktop = None
             self._scene_desktop_parts = None
-            self._glyphs = {}
+            self._line_masks = {}
 
     def _play(self, session, video) -> None:
         """The body of `run`: the scene from its start to its end."""

@@ -15,7 +15,8 @@ titlebar style and the subtitle are dropped.
 
 Add a scene object, `BigText`, that shows Windows 98's own text at a whole-number scale in a window.
 A scene author writes one line, for example `BigText("art98")`, and gets a `Picture` window that
-holds the words at 6 times the size of Windows' own 8 pt text, sized to fit them. The text is black
+holds the words at the size Windows draws them, sized to fit them. A scene asks for bigger with
+`font_scale`. The text is black
 on the window's own grey, under the window's own real title bar.
 
 Windows makes the letters. Python multiplies the pixels, lays out the lines and writes a 1-bit BMP
@@ -39,12 +40,12 @@ or by a measurement.
 | Subtitle | **Dropped**, because the owner called a special second block "oddly brittle". `subtitle`, `subtitle_font_size` and `subtitle_font_scale` are removed everywhere. One window has one `font_size`, one `font_scale` and one `bold` for all its lines. |
 | Out of scope | **Several images, or text at several sizes, in one window.** art98 has no tool for that yet. It is a separate feature, not part of BigText. Today the workaround is two BigText windows, or a prepared image in a `Picture`. |
 | Q1 (changed) | **Pixel rule accepted.** Scaling Windows' own 1x pixels in Python is an accepted reading of decision 1. Record it in `decisions.md` in the design phase. The navy band part is withdrawn with the titlebar style. |
-| Q2 (changed) | **Two sizing arguments.** `font_size` is one of MS Sans Serif's bitmap sizes: 8, 10, 12, 14, 18 or 24 pt, default 8. `font_scale` is a whole number from 1 up, default 6. Python does the scaling, not GDI. The subtitle's sizing is dropped. |
+| Q2 (changed by the owner, 2026-12-04: `font_scale` default 1) | **Two sizing arguments.** `font_size` is one of MS Sans Serif's bitmap sizes: 8, 10, 12, 14, 18 or 24 pt, default 8. `font_scale` is a whole number from 1 up, default 1 (it was 6 before the owner's change). Python does the scaling, not GDI. The subtitle's sizing is dropped. |
 | Q3 | **Built in.** A `Picture` subclass, exported from `art98.anim`, documented in `scene-api.md`. |
 | Q4 (changed) | **Line breaks are supported in `text`.** The subtitle is dropped. |
 | Q5 (changed) | **Padding.** 12 px of padding on every side, in output pixels, as a constant. The band (3 px x `font_scale`) is removed. |
 | Q6 (changed by measurement) | **No colour arguments, and no table.** The grey is palette entry 0, (192, 192, 192), at every depth. Measured: a 1-bit BMP with nominal grey 192 blends at every depth, so no table is needed (section 12.2). A VM test runs at each of the three depths. |
-| Q7 | **Glyph source is option C**, off-screen GDI. Options A (capture a dialog) and B (a baked atlas) are dropped. |
+| Q7 | **Line mask source is option C**, off-screen GDI. Options A (capture a dialog) and B (a baked atlas) are dropped. |
 | Q8 | Moot. Nothing is committed. Stage 1 output is never in git. |
 | Q9 (changed) | **Window title defaults to the first line of `text`.** `title=` overrides it (open question B). |
 | Q10 | **No `size=` or `padding=` argument.** The window always sizes itself. |
@@ -80,7 +81,7 @@ In scope:
 - One look: black MS Sans Serif text on the window's grey. Regular or bold, one size and one scale
   for the whole window.
 - Whole-number scales, line breaks in `text`, and a window title.
-- The guest calls that read Windows' glyphs, the checks on the host and the guest, and the docs.
+- The guest calls that read Windows' line masks, the checks on the host and the guest, and the docs.
 
 Out of scope:
 
@@ -157,7 +158,7 @@ BigText(
     text: str,
     *,
     font_size: int = 8,            # 8, 10, 12, 14, 18 or 24 (points)
-    font_scale: int = 6,           # whole number from 1
+    font_scale: int = 1,           # whole number from 1
     bold: bool = False,            # Windows' own bold weight (R3.3)
     title: str | None = None,      # the window's title bar text; default: the first line of text
     at: tuple[int, int] | None = None,  # default (100, 100), as Picture
@@ -220,7 +221,7 @@ R2.6 `image_size` shall be the size of the generated BMP, in pixels (Decision 1,
 when the BMP is built (R7.3), so the attribute is true for a BigText, as it is for a `Picture`
 with an image. `scene-api.md` shall say so.
 
-### R3. Stage 1: the glyphs come from Windows
+### R3. Stage 1: the line masks come from Windows
 
 R3.1 Each line of text shall be drawn by Windows, off screen, in MS Sans Serif, in a 1-bit memory
 bitmap, with `TextOutA` at (0, 0), and read back with `GetDIBits`. No window shall open for stage 1.
@@ -365,7 +366,7 @@ Nothing about the BMP exists until attach. `Picture` never sees a host path for 
 R7.3 The BMP is built at attach, because stage 1 needs the guest. In `BigText.attach(scene)`, in this
 order:
 
-1. Stage 1 reads the glyphs (R3), and stage 2 builds the BMP bytes (R4).
+1. Stage 1 reads the line masks (R3), and stage 2 builds the BMP bytes (R4).
 2. The work-area check and the frame read set the outer size `self._size` (R6.1, R6.3).
 3. `self.image = Path("bigtext.bmp")`, `self._image_data = <the BMP bytes>` and `self.image_size`
    are set together (R2.6).
@@ -457,11 +458,9 @@ Unit tests (no VM, stand-in guests where needed):
 
 VM tests (`stage` marker, releasing the VM at the end; see `CONTRIBUTING.md`):
 
-- Font sizes: each `font_size` gives the line height in the table of R3.2, and the glyph is the
-  real size, not a scaled one.
-- Glyph masks: at `font_scale=1`, the mask of each glyph matches the same text drawn in the same
-  font, read back from a screendump. The comparison is exact (option C matched exactly, section 12).
-  The same test covers the row placement: the whole line sits in its `cy` rows (section 12.2, P3).
+- Font sizes: each `font_size` gives the line height in the table of R3.2, and the line is the real size, not a scaled one.
+- Line masks: at `font_scale=1`, the mask of each line matches the same text drawn in the same
+  font, read back from a screendump. The comparison is exact (option C matched exactly, section 12). The same test covers the row placement: the whole line sits in its `cy` rows (section 12.2, P3).
 - Bold: with `bold=True`, the mask matches the same text in a dialog's title bar, and with
   `bold=False` it matches the dialog's message area (section 12 measured both).
 - Scale: at `font_scale=6`, the output is the 1x output with each pixel replaced by a 6 by 6 block.
@@ -517,7 +516,7 @@ runs on the VM. A GIF goes into `docs/scenes/gallery.md` with its source.
 R10.7 The scene-author skill lives outside this repository, so this spec does not change it. The
 owner should update the skill with these facts:
 
-- The signature: `BigText(text, *, font_size=8, font_scale=6, bold=False, title=None, at=None)`.
+- The signature: `BigText(text, *, font_size=8, font_scale=1, bold=False, title=None, at=None)`.
 - `font_size` is one of 8, 10, 12, 14, 18 or 24 (points). `font_scale` is a whole number from 1.
   These are two arguments, not one: the size is Windows' and the scale is Python's.
 - `bold` is `True` or `False`. Windows draws the bold, and Python never adds one.
@@ -704,7 +703,7 @@ in R9 repeat the size table.
   be read in one call. This is why Python does the scaling (Q2).
 - Stage 1 gave identical bits at depths 8, 16 and 24 (section 12, option C).
 
-### 12.2 Smaller BMP, one LOGFONT, and the glyph rows (measured by Claude Code, 2026-12-03)
+### 12.2 Smaller BMP, one LOGFONT, and the line rows (measured by Claude Code, 2026-12-03)
 
 Measured on the real image by Claude Code, 2026-12-03. Kiro did not re-run these probes.
 
@@ -814,5 +813,5 @@ change, a design note, or nothing. Anything not checked in the code is marked "n
     `setstate.py`, `state.py`, `win32.py` and `guestfiles.py` hold no navy, subtitle or style code. A search
     of the whole repo (by Claude Code, 2026-12-03) for `subtitle` and `style=` found only an archived plan
     (`docs/archive/MANIM_MAPPING_PLAN.md`, about video subtitles).
-19. **The glyph rows (R3.1, changed by measurement).** The bitmap is exactly `cx` by `cy`, and `TextOutA`
+19. **The line rows (R3.1, changed by measurement).** The bitmap is exactly `cx` by `cy`, and `TextOutA`
     at (0, 0) holds the whole line (section 12.2, P3). No padding and no row crop. *Requirement*, in R3.1.

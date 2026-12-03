@@ -1,6 +1,6 @@
 """BigText: Windows' own text at a whole-number scale, in a Picture window.
 
-Stage 1 (`guest/glyphs.py`) reads each line from Windows as a 1-bit mask. Stage 2
+Stage 1 (`guest/text_mask.py`) reads each line from Windows as a 1-bit mask. Stage 2
 (`base/bigtext_image.py`) scales and lays out the masks into one BMP. The result is
 an ordinary `Picture`, so VIEW.EXE shows it and a capture saves it.
 """
@@ -11,7 +11,7 @@ from pathlib import Path
 
 from ...base import bigtext_image
 from ...errors import UsageError
-from ...guest import glyphs, guestfiles, win32
+from ...guest import guestfiles, text_mask, win32
 from .picture import Picture
 
 BMP_NAME = "bigtext.bmp"  # the picture's name in a capture
@@ -49,8 +49,9 @@ class BigText(Picture):
     """Windows' own text at a whole-number scale, in a Picture window.
 
     `font_size` is a point size MS Sans Serif has (8, 10, 12, 14, 18 or 24).
-    `font_scale` is how many output pixels each Windows pixel becomes. `bold`
-    picks Windows' bold face. The window is sized to the picture plus its frame.
+    `font_scale` is how many output pixels each Windows pixel becomes; 1 is
+    Windows' text at its real size. `bold` picks Windows' bold face. The window
+    is sized to the picture plus its frame.
     """
 
     def __init__(
@@ -58,7 +59,7 @@ class BigText(Picture):
         text: str,
         *,
         font_size: int = 8,
-        font_scale: int = 6,
+        font_scale: int = 1,
         bold: bool = False,
         title: str | None = None,
         at: tuple[int, int] | None = None,
@@ -68,7 +69,7 @@ class BigText(Picture):
         if type(text) is not str:
             raise UsageError(f"BigText text must be a str, not {type(text).__name__}")
         lines = split_lines(text)
-        if type(font_size) is not int or font_size not in glyphs.FONT_HEIGHTS:
+        if type(font_size) is not int or font_size not in text_mask.FONT_HEIGHTS:
             raise UsageError(
                 f"BigText font_size {font_size!r} is not a size MS Sans Serif has: "
                 "use one of 8, 10, 12, 14, 18 or 24"
@@ -103,24 +104,24 @@ class BigText(Picture):
     def attach(self, scene) -> None:
         # Nothing opens a window before super().attach, so each refusal here leaves none.
         masks = [
-            glyphs.line_mask(
-                scene.guest, scene._glyphs, line, self._font_size, self._bold
+            text_mask.line_mask(
+                scene.guest, scene._line_masks, line, self._font_size, self._bold
             )
             for line in self._lines
         ]
-        bmp, image_size = bigtext_image.make_bmp(masks, self._font_scale)
+        bmp_data, image_size = bigtext_image.make_bmp(masks, self._font_scale)
         outer = win32.frame_size(scene.guest, *image_size)
         # Raise a narrow window to Windows' minimum track size, so it opens without a warning.
         outer = tuple(map(max, outer, scene.space.metrics.min_track))
         left, top, right, bottom = scene.work_area
-        aw, ah = right - left, bottom - top
-        if outer[0] > aw or outer[1] > ah:
+        area_w, area_h = right - left, bottom - top
+        if outer[0] > area_w or outer[1] > area_h:
             raise UsageError(
                 f"the big text window needs {outer[0]}x{outer[1]} pixels, but the work area "
-                f"is {aw}x{ah}: lower font_scale or shorten the text"
+                f"is {area_w}x{area_h}: lower font_scale or shorten the text"
             )
         self._size = outer
         self.image = Path(BMP_NAME)
-        self._image_data = bmp
+        self._image_data = bmp_data
         self.image_size = image_size
         super().attach(scene)
