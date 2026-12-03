@@ -334,3 +334,50 @@ def test_wait_sets_the_time_limit(stub, config, scene, capsys):
     argv = ["render", str(scene), "--remote", str(config), "--wait", "0.05"]
     assert cli.main(argv) == 1
     assert f"gave up waiting for job {JOB}" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("secret", ["sekret\nx", "sekret\x7fx", "sekret\u2603x"])
+def test_a_bad_header_value_is_refused_without_printing_it(tmp_path, secret):
+    path = write_config(tmp_path, "http://x.example", {"X-Key": secret})
+    with pytest.raises(remote.RemoteError) as caught:
+        remote.load_config(path)
+    assert "sekret" not in str(caught.value)
+    assert '"X-Key"' in str(caught.value) and str(path) in str(caught.value)
+
+
+def test_a_variable_that_expands_to_a_newline_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setenv("ART98_TEST_SECRET", "sekret\nx")
+    path = write_config(tmp_path, "http://x.example", {"X-Key": "${ART98_TEST_SECRET}"})
+    with pytest.raises(remote.RemoteError) as caught:
+        remote.load_config(path)
+    assert "sekret" not in str(caught.value)
+    assert "trailing newline" in str(caught.value)
+
+
+def test_a_bad_header_name_is_refused(tmp_path):
+    path = write_config(tmp_path, "http://x.example", {"X\nY": "v"})
+    with pytest.raises(remote.RemoteError, match="name of header"):
+        remote.load_config(path)
+
+
+def test_a_header_error_from_http_client_does_not_leak_the_value(monkeypatch):
+    def refuse(*args, **kwargs):
+        raise ValueError("Invalid header value b'sekret\\nx'")
+
+    monkeypatch.setattr(remote._OPENER, "open", refuse)
+    with pytest.raises(remote.RemoteError) as caught:
+        remote._call("http://x.example/render", {"X-Key": "v"})
+    assert "sekret" not in str(caught.value)
+    assert "http://x.example/render" in str(caught.value)
+
+
+def test_the_cli_does_not_print_a_bad_secret(
+    stub, scene, tmp_path, monkeypatch, capsys
+):
+    monkeypatch.setenv("ART98_TEST_SECRET", "sekret\nx")
+    path = write_config(tmp_path, stub.url, {"X-Key": "${ART98_TEST_SECRET}"})
+    assert cli.main(["render", str(scene), "--remote", str(path)]) == 1
+    err = capsys.readouterr().err
+    assert "sekret" not in err
+    assert err.startswith("error: ") and err.count("\n") == 1
+    assert stub.seen == []

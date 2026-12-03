@@ -50,6 +50,21 @@ def load_config(path: Path) -> tuple[str, dict[str, str]]:
         return os.environ[match.group(1)]
 
     expanded = {k: re.sub(r"\$\{(\w+)\}", expand, v) for k, v in headers.items()}
+    for key, value in expanded.items():
+        label = json.dumps(key)  # escapes a control character in the name
+        for part, text in (("name", key), ("value", value)):
+            if any(c < " " or c == "\x7f" for c in text):
+                raise RemoteError(
+                    f"the {part} of header {label} in {path} has a newline or other "
+                    "control character (check for a trailing newline in the secret)"
+                )
+            try:
+                text.encode("latin-1")
+            except UnicodeEncodeError:
+                raise RemoteError(
+                    f"the {part} of header {label} in {path} has a character outside "
+                    "latin-1: use plain ASCII in the header"
+                ) from None
     return url.rstrip("/"), expanded
 
 
@@ -93,6 +108,10 @@ def _call(
             body = b""
     except OSError:
         raise RemoteError(f"can't reach {url}: check the url and the network") from None
+    except ValueError:  # http.client rejects a bad header, and its text holds the value
+        raise RemoteError(
+            f"the request to {url} was refused locally: check the headers in your file"
+        ) from None
     if 300 <= status < 400:
         host = urlparse(location).hostname or "another address"
         raise RemoteError(

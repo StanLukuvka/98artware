@@ -290,7 +290,8 @@ def _wait_option(command) -> None:
         default=0.0,
         metavar="S",
         help="if the VM is busy, retry for up to S seconds (default 0: fail at once); "
-        "only Busy is retried",
+        "only Busy is retried; with --remote it is the overall time limit "
+        "(default 900 s)",
     )
 
 
@@ -352,7 +353,7 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         metavar="FILE",
         help="render on a remote server named in this JSON file (or set "
-        "ART98_REMOTE); one MP4, no --gif or --section",
+        "ART98_REMOTE); one MP4, no --gif or --section; --work is not used",
     )
     command.add_argument("--work", type=Path, default=None, help=WORK_HELP)
     command.add_argument(
