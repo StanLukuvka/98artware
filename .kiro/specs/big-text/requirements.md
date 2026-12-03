@@ -293,7 +293,7 @@ two scaled extents is even, so no odd pixel appears. At an odd scale such as 7, 
 R4.6 The default title is the first line of `text` (R1.7, open question B). A title can't hold a
 line break.
 
-R4.7 The picture's width is the widest line's output width plus 24 px (12 px on each side). Its
+R4.7 The picture's width is the widest line's ink width at the scale plus 24 px (12 px on each side). Its
 height is the number of lines x line height x `font_scale`, plus 24 px. The window size is the
 picture size plus the frame (R6).
 
