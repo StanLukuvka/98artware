@@ -1,9 +1,11 @@
 # Big text window: requirements
 
-Status: revised with owner decisions 1 and 2. Decision 1 accepts the seven section 9 questions as
-recommended. Decision 2 makes BigText a thin layer over `Picture`. This is checkpoint 2 of 2 for the
-requirements. The design waits for the owner to accept this document. No design, code or VM work has
-started. Section 9 has no open questions. The checks that remain are design work, listed in section 11.
+Status: revised with owner decisions 1 and 2, and with three measurements (section 12.2, 2026-12-03).
+Decision 1 accepts the seven section 9 questions as recommended. Decision 2 makes BigText a thin
+layer over `Picture`. The measurements change the BMP format (one 1-bit palette BMP), the LOGFONT
+(one message LOGFONT) and the glyph rows (the bitmap holds the whole line). The design checkpoint
+follows; no tasks have started, and no code, docs or VM work has started. Section 9 has no open
+questions.
 
 **Principle.** BigText is for making windows with big text. Image effects (a branded navy band, a
 tagline under a title, mixed sizes) are not text. They belong in an image window. That is why the
@@ -16,14 +18,15 @@ A scene author writes one line, for example `BigText("art98")`, and gets a `Pict
 holds the words at 6 times the size of Windows' own 8 pt text, sized to fit them. The text is black
 on the window's own grey, under the window's own real title bar.
 
-Windows makes the letters. Python multiplies the pixels, lays out the lines, colours them and
-writes a BMP. The BMP goes to `VIEW.EXE`, which shows it in a normal `Picture` window. The saved
+Windows makes the letters. Python multiplies the pixels, lays out the lines and writes a 1-bit BMP
+with two colours. The BMP goes to `VIEW.EXE`, which shows it in a normal `Picture` window. The saved
 state of a BigText is an ordinary `picture` entry. BigText adds no state format.
 
 ## 2. Owner decisions
 
 The owner's answers to A to E come first. The rows for the old question numbers follow, with each
-row's current status. Decisions 1 and 2 come last. A row marked "changed" was amended by a later answer.
+row's current status. Decisions 1 and 2 come last. A row marked "changed" was amended by a later answer,
+or by a measurement.
 
 | Letter or old Q | Decision |
 | --- | --- |
@@ -32,7 +35,7 @@ row's current status. Decisions 1 and 2 come last. A row marked "changed" was am
 | **C** | Moot. The navy table by depth went with the titlebar style. The navy measurement stays in section 12, marked as no longer used. |
 | **D** | **Weight.** A `bold: bool = False` argument. Windows draws the bold, the real MS Sans Serif bold that the caption font uses. Stage 1's weight input is this flag. Python never makes bold itself. |
 | **E** | **Default position.** `at` defaults to `(100, 100)`, the same as `Picture`. |
-| Titlebar style | **Dropped.** No `style=` argument. Only the plain look remains: black MS Sans Serif text on the window's own grey (the grey table by depth stays). The navy band, the white ink, the band padding (3 px x `font_scale`) and everything about matching navy are removed. |
+| Titlebar style | **Dropped.** No `style=` argument. Only the plain look remains: black MS Sans Serif text on the window's own grey. The navy band, the white ink, the band padding (3 px x `font_scale`) and everything about matching navy are removed. |
 | Subtitle | **Dropped**, because the owner called a special second block "oddly brittle". `subtitle`, `subtitle_font_size` and `subtitle_font_scale` are removed everywhere. One window has one `font_size`, one `font_scale` and one `bold` for all its lines. |
 | Out of scope | **Several images, or text at several sizes, in one window.** art98 has no tool for that yet. It is a separate feature, not part of BigText. Today the workaround is two BigText windows, or a prepared image in a `Picture`. |
 | Q1 (changed) | **Pixel rule accepted.** Scaling Windows' own 1x pixels in Python is an accepted reading of decision 1. Record it in `decisions.md` in the design phase. The navy band part is withdrawn with the titlebar style. |
@@ -40,7 +43,7 @@ row's current status. Decisions 1 and 2 come last. A row marked "changed" was am
 | Q3 | **Built in.** A `Picture` subclass, exported from `art98.anim`, documented in `scene-api.md`. |
 | Q4 (changed) | **Line breaks are supported in `text`.** The subtitle is dropped. |
 | Q5 (changed) | **Padding.** 12 px of padding on every side, in output pixels, as a constant. The band (3 px x `font_scale`) is removed. |
-| Q6 | **No colour arguments.** The grey comes from a table by depth: (184, 184, 184) at 16 bits, (192, 192, 192) at 8 and 24 bits. A VM test runs at each of the three depths. |
+| Q6 (changed by measurement) | **No colour arguments, and no table.** The grey is palette entry 0, (192, 192, 192), at every depth. Measured: a 1-bit BMP with nominal grey 192 blends at every depth, so no table is needed (section 12.2). A VM test runs at each of the three depths. |
 | Q7 | **Glyph source is option C**, off-screen GDI. Options A (capture a dialog) and B (a baked atlas) are dropped. |
 | Q8 | Moot. Nothing is committed. Stage 1 output is never in git. |
 | Q9 (changed) | **Window title defaults to the first line of `text`.** `title=` overrides it (open question B). |
@@ -48,12 +51,12 @@ row's current status. Decisions 1 and 2 come last. A row marked "changed" was am
 | Q11 | **Too big for the work area is refused** with a `UsageError` that gives the size needed and the work area. |
 | Q12 | **`VIEW.EXE` keeps its standard resizable frame.** No guest change. A user can resize the window and crop the picture. That is accepted. |
 | Q13 | **No fixed maximum scale.** The work-area check is the only limit. |
-| Q14 (changed) | **The image goes down the serial line.** Decision 1, question 5 sets the order: test a 1-bit BMP first, then 4-bit, and keep 24-bit if neither blends at every depth. |
-| Q15 | Moot. With the table in Q6, every depth blends. |
+| Q14 (changed by measurement) | **The image goes down the serial line.** Decision 1, question 5 sets the order, and the measurement settled it: the picture is one 1-bit BMP, which blends at every depth (section 12.2). No 4-bit or 24-bit fallback is built. |
+| Q15 (changed by measurement) | With one 1-bit BMP, every depth blends (section 12.2), so no depth-dependent output is needed. |
 | Q16 | **Default position** is open question E: `(100, 100)`. |
 | Q17 | **Characters.** All printable Windows-1252 characters are allowed, and line breaks split lines. Any other character is refused by name. |
-| Decision 1 | **The seven section 9 questions are accepted as recommended.** Each is now a requirement: line breaks (R1.6, R4.4), centring on ink (R3.4, R4.5), empty titles and lines (R1.6, R1.7, R4.4), bold LOGFONTs (R3.3), the BMP depth order (R5.6), `image_size` (R2.6) and a long title (R1.7, R10.1). |
-| Decision 2 | **BigText is a thin layer over `Picture`.** BigText builds the BMP and hands it to an ordinary `Picture`. Its saved state is a `picture` entry with the finished BMP. No `bigtext` app, no state field, and no rebuild at load. The accepted cost is the depth caveat (R7.7). This replaces the old two-stage state model (old Q18). |
+| Decision 1 | **The seven section 9 questions are accepted as recommended.** Each is now a requirement: line breaks (R1.6, R4.4), centring on ink (R3.4, R4.5), empty titles and lines (R1.6, R1.7, R4.4), bold LOGFONTs (R3.3, changed by measurement: one message LOGFONT with its weight set, section 12.2), the BMP format (R4.1, R5.4, one 1-bit BMP), `image_size` (R2.6) and a long title (R1.7, R10.1). |
+| Decision 2 | **BigText is a thin layer over `Picture`.** BigText builds the BMP and hands it to an ordinary `Picture`. Its saved state is a `picture` entry with the finished BMP. No `bigtext` app, no state field, and no rebuild at load. This replaces the old two-stage state model (old Q18). The depth caveat that was accepted with it is gone (section 12.2, P1). |
 
 ## 3. Why
 
@@ -90,6 +93,7 @@ Out of scope:
 - A new guest program. The agent protocol may need no change: stage 1 uses calls the `gdi32`
   proxy already makes (section 6). The design confirms that.
 - A new state format, a `bigtext` state app, and any rebuild of a BigText at state load (Decision 2).
+- A 24-bit BMP writer and a 4-bit BMP option. The measured 1-bit BMP is the only format (section 12.2).
 - Audio, other resolutions, and any add-on or plugin system (`docs/design/decisions.md`,
   section 10).
 
@@ -103,7 +107,7 @@ Out of scope:
 - **Line height**: the height Windows reports for one line of the font (`GetTextExtentPoint32A`).
 - **Mask**: a picture in one bit per pixel: a text pixel or not. A mask has no colour.
 - **Stage 1**: Windows draws one line of text off screen and reads back a mask.
-- **Stage 2**: Python turns the masks into a BMP: scaling, layout and colour.
+- **Stage 2**: Python turns the masks into a BMP: scaling, layout and palette.
 - **Client area**: the part of a window inside its frame. The picture is drawn there.
 - **Outer size**: the whole window, frame included. `Picture(size=...)` takes the outer size.
 - **Depth**: the bits per pixel of the display. The driver offers 8, 16 and 24 bits in the
@@ -120,9 +124,9 @@ Stage 1, Windows makes the text. In the guest, off screen, one line at a time:
 
 Stage 2, Python makes the picture. On the host, with no guest call and no file access:
 
-- Input: the stage 1 masks, `font_scale`, the padding constant, and the screen depth.
-- Process: each mask pixel becomes a `font_scale` by `font_scale` block. The lines are laid out
-  and centred, coloured by depth, and written as a BMP.
+- Input: the stage 1 masks, `font_scale`, and the padding constant. The display depth is not an input.
+- Process: each mask pixel becomes a `font_scale` by `font_scale` block. The lines are laid out and
+  centred, and the picture is written as a 1-bit BMP with a two-colour palette.
 - Output: a BMP, which `VIEW.EXE` shows in a `Picture` window.
 
 Python never rasterises a font. The host has no MS Sans Serif. The font is a file of the user's
@@ -209,8 +213,8 @@ guest read is a separate, small module, and it makes only the guest calls it nee
 
 R2.5 A Win32 constant or structure layout used by `BigText` shall be defined in
 `core/art98/guest/win32.py`. That includes the `SPI_GETNONCLIENTMETRICS` constant, the offsets
-of the LOGFONT fields it reads, and the `WS_OVERLAPPEDWINDOW` style used for the frame (R6.1).
-`test_win32.py` fails on one defined elsewhere.
+of the message LOGFONT and the LOGFONT fields it sets, and the `WS_OVERLAPPEDWINDOW` style used for
+the frame (R6.1). `test_win32.py` fails on one defined elsewhere.
 
 R2.6 `image_size` shall be the size of the generated BMP, in pixels (Decision 1, item 6). It is set
 when the BMP is built (R7.3), so the attribute is true for a BigText, as it is for a `Picture`
@@ -219,9 +223,10 @@ with an image. `scene-api.md` shall say so.
 ### R3. Stage 1: the glyphs come from Windows
 
 R3.1 Each line of text shall be drawn by Windows, off screen, in MS Sans Serif, in a 1-bit memory
-bitmap, with `TextOutA`, and read back with `GetDIBits`. No window shall open for stage 1. The
-bitmap shall be as tall as the line height, so the rows of the ink keep their place in the line.
-The design confirms the row offset on the VM (section 11).
+bitmap, with `TextOutA` at (0, 0), and read back with `GetDIBits`. No window shall open for stage 1.
+The bitmap shall be exactly the line's advance width by its line height. Measured on the real image
+(section 12.2, P3): that bitmap holds the whole line, so no row is cropped, no padding is added, and
+the ink rows keep their place in the line.
 
 R3.2 The font shall be the real size for `font_size`. The design shall make sure the font mapper
 gives that size and does not scale it. The measured mapping (section 12.1) is:
@@ -237,12 +242,13 @@ gives that size and does not scale it. The measured mapping (section 12.1) is:
 
 Other heights make the font mapper scale a size or substitute a font, so they are not used.
 
-R3.3 `bold=True` shall draw the bold weight Windows uses for the caption: the real bold face, not a
-stroke that Python adds. `bold=False` shall draw the regular weight that the message font uses.
-Both come from one `SPI_GETNONCLIENTMETRICS` call. `bold=True` starts from the caption LOGFONT
-(weight 700), and `bold=False` starts from the message LOGFONT (weight 400). A VM probe may show that
-the message LOGFONT with `lfWeight = 700` gives the same bits. No design depends on that probe, so a
-design may drop the caption read only after the probe passes.
+R3.3 The font shall be one LOGFONT: the message LOGFONT from one `SPI_GETNONCLIENTMETRICS` call per
+render (its face is MS Sans Serif). Stage 1 shall set its `lfHeight` to the height in R3.2, its
+`lfWidth` to 0, and its `lfWeight` to 700 when `bold=True` and 400 when `bold=False`. `bold=True`
+shall draw the real bold face, not a stroke that Python adds. The caption LOGFONT is not read.
+Measured on the real image (section 12.2, P2): the message LOGFONT with `lfWeight = 700` gives the
+same bits as the caption LOGFONT, at each size in R3.2, so one LOGFONT serves both weights. This
+changes Decision 1, item 4 ("caption for bold"), by measurement.
 
 R3.4 Stage 1 shall return the 1x mask, Windows' line height, and the ink extent of the line (open
 question 2). Centring and the width test use the ink extent, not the advance width. The advance
@@ -252,16 +258,18 @@ extent of 0 and draws nothing.
 
 R3.5 Stage 1 is a pure function of (line, `font_size`, `bold`, the prepared image it runs on). A
 line drawn twice in one render shall cost one guest round trip. The cache is held for one render
-only, keyed on those four inputs, and is emptied when the render ends. There is no disk cache in
-version 1. A cache in `work/` is added only if real scenes are measured slow.
+only, keyed on the line, `font_size` and `bold`, and is emptied when the render ends. There is no disk
+cache in version 1. A cache in `work/` is added only if real scenes are measured slow.
 
 R3.6 Stage 1 output is never written to git, and never to a file that is committed.
 
 ### R4. Stage 2: Python makes the picture
 
-R4.1 The picture shall be a BMP written by hand, uncompressed (`BI_RGB`), bottom-up, rows padded
-to 4 bytes, with a 40-byte header. It shall pass `guestfiles.check_bmp`. The same input shall give
-the same bytes. The BMP's depth is 24 bits until R5.6 decides a smaller one.
+R4.1 The picture shall be a 1-bit BMP written by hand, uncompressed (`BI_RGB`), bottom-up, rows
+padded to 4 bytes, with a 40-byte header and a two-entry palette. Palette entry 0 is the grey
+(192, 192, 192) and entry 1 is ink (0, 0, 0); a set bit is ink. It shall pass `guestfiles.check_bmp`.
+The same input shall give the same bytes. Measured on the real image (section 12.2, P1), this format
+blends at 8, 16 and 24 bits. The 24-bit writer and the 4-bit option are not built.
 
 R4.2 Scaling shall be whole-number and nearest-neighbour. Each mask pixel becomes a block of
 `font_scale` by `font_scale` pixels. No other filter may run. A test checks the block structure.
@@ -289,37 +297,32 @@ R4.7 The picture's width is the widest line's output width plus 24 px (12 px on 
 height is the number of lines x line height x `font_scale`, plus 24 px. The window size is the
 picture size plus the frame (R6).
 
-### R5. Colours and depth
+### R5. Colours
 
 R5.1 The picture's background shall show the colour of the window's background, so the border
 blends. `VIEW.EXE` paints its client area with `COLOR_BTNFACE` (the path of its source is not
 verified, section 11).
 
-R5.2 The grey comes from a table by depth (Q6, measured in section 12): (184, 184, 184) at 16 bits,
-(192, 192, 192) at 8 and 24 bits. No colour argument exists.
+R5.2 The grey is palette entry 0, (192, 192, 192), at every depth. No table, and no colour
+argument. Measured on the real image (section 12.2, P1): one 1-bit BMP with this grey blends at 8,
+16 and 24 bits. At 16 bits the window's brush is 184, and the 192 entry shows as that brush, so the
+border still blends.
 
-R5.3 The ink is black, (0, 0, 0). With the grey, the picture has two colours. The mask has no
-other colour, and nearest-neighbour scaling adds none.
+R5.3 The ink is black, (0, 0, 0), palette entry 1. With the grey, the picture has two colours. The
+mask has no other colour, and nearest-neighbour scaling adds none.
 
-R5.4 `BigText` shall build its picture in `attach`, which `Scene.add` calls. A scene sets its depth
-with a state's `display`, and `apply_state` applies that before the state's windows are added
-(`setstate.py`). So the picture uses the depth the scene runs at.
-
-R5.5 A depth that the table doesn't cover shall raise `UsageError` that names the depths that work.
-The VM test in R9 runs at 8, 16 and 24 bits, and each must blend.
-
-R5.6 The picture is 24-bit until a smaller BMP is measured to blend. The order is Decision 1, question 5:
-test a 1-bit BMP first, then a 4-bit one. A BMP that blends at every depth (8, 16 and 24 bits, the
-screendump of R9) is used. If neither blends, the picture stays 24-bit. `check_bmp` accepts 1 and 4
-bits (section 10). The two colours of R5.3 fit in a 1-bit BMP.
+R5.4 The picture has no depth input. Neither stage reads the display depth, so a scene at any
+depth builds the same bytes, and a saved BigText has no depth caveat (section 12.2, P1). The R9 VM
+test checks the blend at 8, 16 and 24 bits, which is the measured fact that makes this safe.
 
 ### R6. Window size and placement
 
-R6.1 The outer size is the picture's size plus the window frame. The frame comes from a guest
-call made at attach, `AdjustWindowRectEx` with the `WS_OVERLAPPEDWINDOW` style, after the display
-mode is set. Neither the call nor the style constant exists in `win32.py` yet, so R2.5 adds them. The
-measured frame is (8, 27) at every depth (section 12). The fixed `(20, 32)` of the prototype shall not
-be used.
+R6.1 The outer size is the picture's size plus the window frame. The picture is the BMP's size, and
+the 12 px padding is inside it (R4.3), so the client area is exactly the picture. The frame comes
+from a guest call made at attach, `AdjustWindowRectEx` with the `WS_OVERLAPPEDWINDOW` style, after
+the display mode is set. Neither the call nor the style constant exists in `win32.py` yet, so R2.5
+adds them. The measured frame is (8, 27) at every depth (section 12). The fixed `(20, 32)` of the
+prototype shall not be used.
 
 R6.2 The window size is set by the code, not by the scene author. There is no `size=` or `padding=`
 argument (Q10).
@@ -353,7 +356,7 @@ Nothing about the BMP exists until attach. `Picture` never sees a host path for 
 R7.3 The BMP is built at attach, because stage 1 needs the guest. In `BigText.attach(scene)`, in this
 order:
 
-1. Stage 1 reads the glyphs (R3), and stage 2 builds the BMP bytes at the current depth (R4).
+1. Stage 1 reads the glyphs (R3), and stage 2 builds the BMP bytes (R4).
 2. The work-area check and the frame read set the outer size `self._size` (R6.1, R6.3).
 3. `self.image = Path("bigtext.bmp")`, `self._image_data = <the BMP bytes>` and `self.image_size`
    are set together (R2.6).
@@ -379,17 +382,7 @@ R7.6 A saved BigText loads through the `picture` reader. The reader's checks for
 unchanged, including the BMP check. A state's BMP is not rebuilt at load, so the BigText inputs are
 not stored anywhere.
 
-R7.7 Depth caveat. The BMP is built once, at the depth of the guest at attach. A captured state
-keeps that BMP, so it shows the grey it was built with. If a scene loads the state at another
-depth, a faint border can show around the text (for example 184 built at 16 bits, shown at 24 bits
-where the brush is 192). This is accepted in version 1: no check, no rebuild, no warning.
-
-The caveat is narrower than the owner's example suggests. `get_state` always writes a `display`
-entry, and `apply_state` sets the display from it before the windows are added (`setstate.py`). So a
-captured state loads at its own depth. The caveat shows only when the `display` in a state file is
-edited to another depth, or when a state has no `display` and the scene runs at another depth.
-
-R7.8 Staleness. A capture's check reads `setup` and each earlier section method (`scene.py`,
+R7.7 Staleness. A capture's check reads `setup` and each earlier section method (`scene.py`,
 `_hashes`). So a change to `text`, `font_size`, `font_scale`, `bold` or `title` in the code that
 makes the BigText changes the source hash, and the next solo run reports the section as stale. The
 BMP bytes inside a capture are checked by the capture's state file (`load_state` checks each file's
@@ -397,14 +390,14 @@ sha256), and that file's own hash is in the capture's meta file. BigText's own l
 tracked, as the docs say for helper code (`docs/scenes/scene-api.md`, "What makes a capture stale").
 The design adds that to the docs list.
 
-R7.9 A BigText works in any section and in a solo `--section` run. A solo run that starts from a
+R7.8 A BigText works in any section and in a solo `--section` run. A solo run that starts from a
 capture loads the `picture` entry. A solo run of the section that makes the BigText runs `attach` at
 the state's depth, as any section does.
 
-R7.10 Stage 1 opens no window, so no claim or section boundary check applies to it. Only the
+R7.9 Stage 1 opens no window, so no claim or section boundary check applies to it. Only the
 `BigText` window itself is a prop, and the normal prop rules apply to it.
 
-R7.11 Stage 1 and stage 2 outputs stay in memory. No host file is written for them, so nothing
+R7.10 Stage 1 and stage 2 outputs stay in memory. No host file is written for them, so nothing
 goes to the repo. If a debugging run needs a file on the host, it goes under `work/`, never into
 git (R3.6).
 
@@ -413,8 +406,9 @@ git (R3.6).
 R8.1 Every user error has its own message, one line, and says what to do. The `UsageError` cases
 are: a bad `font_size` (lists the sizes), a bad `font_scale`, a `bold` that isn't `True` or `False`,
 a character outside the allowed set (named), a bare `\r` or any other control character (named), a
-`text` made only of line breaks, an empty or unusable default or given title, an image larger than
-the work area (gives both sizes), and an unsupported depth (R5.5).
+`text` made only of line breaks, an empty or unusable default or given title, and an image larger
+than the work area (gives both sizes). A line too wide for one agent read (R3.1) is also refused,
+with its limit; the work-area check normally refuses such a window first.
 
 R8.2 Allowed characters are printable Windows-1252. `guestfiles.not_cp1252` finds characters that
 Windows 1252 can't hold. A control character other than a line break (for example a tab, or a bare
@@ -434,15 +428,16 @@ Unit tests (no VM, stand-in guests where needed):
 
 - Stage 2 with hand-made masks: each block is `font_scale` by `font_scale`; the lines are spaced at
   the line height x `font_scale`; every line is centred by its ink as R4.5 says, including the odd
-  pixel at an odd scale; the padding is 12 px on each side.
+  pixel at an odd scale; the padding is 12 px on each side; the palette is grey then black, and a set
+  bit is ink.
 - The BMP passes `check_bmp`, and its header matches the picture size (R4.7). `image_size` equals
   that size (R2.6).
 - The same input gives the same bytes.
 - Stage 2 makes no guest call and no file access (checked by a test that gives it neither).
 - Stage 1 cache: a line drawn twice makes one guest round trip; a different size or weight makes
   another; the cache is empty at the start of a render.
-- Every refusal in R1, R5 and R8 raises `UsageError` with its message, including a `bold` that is
-  not a bool, a `font_scale` that is a `float`, a bare `\r`, and a `text` made only of line breaks.
+- Every refusal in R1 and R8 raises `UsageError` with its message, including a `bold` that is not a
+  bool, a `font_scale` that is a `float`, a bare `\r`, and a `text` made only of line breaks.
 - The title check and the character check reject the cases they should, including an empty first
   line and an empty given `title`.
 - Line breaks: `\n` and `\r\n` split the same way; a trailing break gives an empty last line.
@@ -457,41 +452,38 @@ VM tests (`stage` marker, releasing the VM at the end; see `CONTRIBUTING.md`):
   real size, not a scaled one.
 - Glyph masks: at `font_scale=1`, the mask of each glyph matches the same text drawn in the same
   font, read back from a screendump. The comparison is exact (option C matched exactly, section 12).
+  The same test covers the row placement: the whole line sits in its `cy` rows (section 12.2, P3).
 - Bold: with `bold=True`, the mask matches the same text in a dialog's title bar, and with
   `bold=False` it matches the dialog's message area (section 12 measured both).
 - Scale: at `font_scale=6`, the output is the 1x output with each pixel replaced by a 6 by 6 block.
 - Width: the ink extent of a line at 1x equals the extent R3.4 returns. It is not compared with the
   advance width, which is 2 px wider in the measured case.
 - Window size: the window opens at the derived outer size, read with `GetWindowRect` (R6.1).
-- Blend: at depths 8, 16 and 24, the pixels just outside the picture and inside the window equal
-  the picture's border colour, read from a screendump (section 12 says why, not `GetPixel`). The
-  ink black is checked in the same screendump.
+- Blend (R5.4): at depths 8, 16 and 24, the BigText's grey pixels just outside the picture and inside
+  the window equal the window's grey, and its ink pixels are black, all read from a screendump. This
+  is the check of the 1-bit BMP that section 12.2 measured.
 - Too big: a size above the work area raises `UsageError`, and no window is left on the guest.
 - State round trip: a BigText saved with `get_state` loads as a `picture` with the same title, place
   and size, and `check_state` passes.
-- Depth caveat: a captured state whose `display` is edited to another depth loads, and its BMP shows
-  the grey it was built with. The test records that accepted cost. It does not assert a blend.
 - Long title: a title wider than the title bar is shown clipped, as R1.7 says, in a screendump,
   before the docs say so.
 - Solo section run: a scene with a `BigText` in a section renders as a solo section without
   `MissingFile` or a stale error.
-- Smaller BMP (R5.6): a 1-bit BMP is tested for blending at 8, 16 and 24 bits. A 4-bit BMP is tested
-  only if the 1-bit one fails.
 
 Timing: the cost of each stage and the cost of `add` are measured with the host load named, and
-`/proc/pressure/cpu` is noted beside them (`docs/design/decisions.md`, section 18).
+`/proc/pressure/cpu` is noted beside them (`docs/design/decisions.md`, section 18). The size of the
+picture on the serial line is not measured yet at 1-bit; section 8 says what changes.
 
 ### R10. Docs and the scene-author skill
 
 R10.1 `docs/scenes/scene-api.md` gets a `BigText` section next to `Picture`. It covers the
-signature, each argument (including `bold`), the font sizes, the refusals, the depth and colour
-note, and the size rule. It also says what BigText is for, and that image effects belong in an
-image window (the principle at the top of this spec). It says three more things:
+signature, each argument (including `bold`), the font sizes, the refusals, the colour note, and the
+size rule. It also says what BigText is for, and that image effects belong in an image window (the
+principle at the top of this spec). It says three more things:
 
 - A BigText is saved as an ordinary `picture` entry, and loads as a `Picture`.
 - Its `image_size` is the size of the generated BMP.
 - A long title is clipped by Windows, and the window keeps the whole string.
-- The depth caveat (R7.7), in plain words.
 
 R10.2 `docs/scenes/scene-api.md` gets no new state app. Its States table and the Prop section's line
 that the state apps "hold `picture` and `notepad`" stay as they are, because there is no `bigtext`
@@ -500,15 +492,15 @@ change for BigText, and its copy of the app list was not re-read (section 11). T
 docstring is unchanged.
 
 R10.3 `docs/scenes/scene-api.md`, "What makes a capture stale", gets one line: `BigText`'s own
-library code is not tracked (R7.8).
+library code is not tracked (R7.7).
 
 R10.4 `docs/glossary.md` gets "big text", "stage 1" and "stage 2". It does not get "glyph atlas",
 because option B is dropped.
 
 R10.5 `docs/design/decisions.md` gets the pixel rule (Q1), the principle at the top of this spec, and
-Decision 2 as a new decision: BigText is a thin layer over `Picture`, with its depth caveat. The
-two-stage model goes in as a note in section 11 of that file. The design phase writes it, after the
-owner accepts this spec.
+Decision 2 as a new decision: BigText is a thin layer over `Picture`, and its BMP is one 1-bit
+palette image that blends at every depth (section 12.2). The two-stage model goes in as a note in
+section 11 of that file. The design phase writes it, after the owner accepts this spec.
 
 R10.6 If an example scene is added to `recipes/scenes/`, it must render. `tools/check_docs.py`
 runs on the VM. A GIF goes into `docs/scenes/gallery.md` with its source.
@@ -526,12 +518,9 @@ owner should update the skill with these facts:
   by Windows.
 - There is no `size=` or `padding=`. The window size comes from the guest's window frame and the picture.
 - A picture that is bigger than the work area is refused, and the error gives both sizes.
-- The text is black on the window's grey. The grey depends on the depth (8, 16 or 24 bits). The
-  author doesn't choose it.
+- The text is black on the window's grey. The grey is the same at every depth.
 - A saved BigText is a `picture` entry with the finished BMP. Loading it gives a `Picture`, not a
   rebuilt BigText.
-- The depth caveat: a state loaded at another depth than it was built at can show a faint border
-  around the text.
 - BigText is for windows with big text. For a navy band, a tagline or mixed sizes, use an image window.
 
 ## 8. Rules this spec follows
@@ -540,10 +529,11 @@ owner should update the skill with these facts:
   draws a letter. This is the reading of decision 1 that the owner accepted (Q1).
 - The output is the same on every render. Stage 1 is idempotent, the window size comes from the
   guest, and nothing depends on wall-clock timing or on a file left by an earlier render. A
-  saved BigText is a fixed BMP, so a loaded state shows the same bits at its depth.
+  saved BigText is a fixed BMP, so a loaded state shows the same bits at any depth.
 - Big files go on the CD, not down the serial line (decision 15). Q14 keeps the picture on the
-  serial line. The design measures the picture size and the send time, and reopens the question if a
-  large text is too slow.
+  serial line. The 1-bit BMP is 1/24 of the size of the 24-bit one (about 6 KB against 131 to 147 KB
+  for the sketch in section 12). The send time of the 1-bit BMP is not measured yet, so the design
+  reopens the question if a large text is too slow.
 - No runtime dependency. The picture is built in pure Python.
 - No guest change: stage 1 uses the calls the `gdi32` proxy already makes, unless the design finds a
   reason for a new verb (decision 3).
@@ -566,9 +556,10 @@ an earlier review, or were not read in this revision.
 - `Picture` (`core/art98/actions/programs/picture.py`): `DEFAULT_AT` (100, 100) and `DEFAULT_SIZE`
   (320, 240). `__init__` checks the title with `guestfiles.title_problem`. It sets `image`, `image_size`
   and `source` only when an `image` is given, and `source` is `(image.resolve(), bytes)`. `attach`
-  builds the `VIEW.EXE` command from `self._size`, `self._at` and the title. When `_image_data` is set,
-  it also reads `self.image.name` and copies the bytes with `guestfiles.ensure`. Then it calls
-  `Win.attach`. `to_state` writes `open` only when `image` is not None. `_image_data` is the bytes.
+  builds the `VIEW.EXE` command from `self._size`, `self._at` and the title, so `_size` is the outer
+  size VIEW.EXE opens. When `_image_data` is set, it also reads `self.image.name` and copies the bytes
+  with `guestfiles.ensure`. Then it calls `Win.attach`. `to_state` writes `open` only when `image` is
+  not None. `_image_data` is the bytes.
 - `Win` (`core/art98/actions/window/win.py`): `source` defaults to None. `from_state(cls, window)` is a
   classmethod with no guest argument. It calls `cls(window.title, at=..., size=..., **{open_keyword:
   ..., "_data": ...})`. `to_state` raises `UsageError` on the base class. `_state_base` picks the first
@@ -585,14 +576,16 @@ an earlier review, or were not read in this revision.
   `state.display` differs from the guest, then calls `prepare_desktop`. It then calls
   `APPS[window.app].from_state(window)` and `scene.add(prop, id=...)` for each window. `check_state`
   compares each window's title, place and size, and the text of a window that has a `text` file. It
-  doesn't compare the BMP pixels, except one wallpaper sample.
+  doesn't compare the BMP pixels, except one wallpaper sample. `bmp_pixel` decodes only 8 and 24 bits,
+  so it returns no pixel for a 1-bit BigText BMP and that picture is not pixel-checked. `display_mode`
+  reads the depth itself with `GetDeviceCaps(BITSPIXEL)`; BigText does not call it.
 - `scene.py`: `add` calls `attach`, appends the prop, and calls `_depend` only when `prop.source is not
   None`. `_depend` records the path with `_recorded_path`. `_hashes` covers `setup` and each earlier
   section method. `_start_from_capture` checks each recorded path, and a missing one raises "was moved or
   deleted". `get_state` calls `to_state(part_files)` for each top-level window prop. `Scene.work_area` is
   `space.work_area`.
 - `guestfiles.py`: `check_bmp` (through `read_bmp_header`) accepts depths 1, 4, 8, 16, 24 and 32
-  (`BMP_DEPTHS`), so a 1-bit or 4-bit BMP passes the check. It refuses JPEG and PNG compression.
+  (`BMP_DEPTHS`), so the 1-bit BigText BMP passes the check. It refuses JPEG and PNG compression.
   `not_cp1252` returns the characters Windows 1252 can't hold. `title_problem` refuses a double quote, a
   control character, a trailing backslash and non-cp1252 text. `name_problem` and `check_name` check a
   file name. `ensure` takes bytes, copies them with `put_file`, and names the folder by the first 7 hex
@@ -600,7 +593,12 @@ an earlier review, or were not read in this revision.
 - `win32.py` (`core/art98/guest/win32.py`): no `SPI_GETNONCLIENTMETRICS` constant, no LOGFONT offsets,
   no `WS_OVERLAPPEDWINDOW` constant, and no `AdjustWindowRectEx` helper exist yet. R2.5 and R6.1 add
   them. `COLOR_DESKTOP`, `BITSPIXEL`, `BI_RGB`, `DISPLAY_SIZES`, `window_rect`, `normal_rect`,
-  `place_window` and `colourref`/`rgb` are there.
+  `place_window`, `screen_dc` and `colourref`/`rgb` are there.
+- `protocol.py` (`core/art98/guest/protocol.py`): no `MAX_BLOB` constant exists yet. R3.1 and the design
+  add it, to mirror `guest/call_proxy/agent.c`.
+- `guest/call_proxy/agent.c` (checked 2026-12-03): `#define MAX_LINE 16384`, `#define MAX_ARGS 16`,
+  `#define MAX_BLOB 8192`. The limit applies to the out and blob arguments. The reply line has no limit
+  in the agent's header comment, and the host reads reply lines without a cap (`bridge.py`).
 - `anim/__init__.py` exports `Picture` and lists it in `__all__`. `actions/programs/__init__.py` exports
   `Picture` among the programs. `BigText` goes in both, and into the docs (R2.1).
 - `decisions.md`: sections 1 (Windows draws everything), 2 (sync before every frame), 3 (a thin agent),
@@ -614,41 +612,35 @@ an earlier review, or were not read in this revision.
 These points are not confirmed. Each needs a probe on the VM, or a read of the file, before the design
 relies on it.
 
-1. The agent's reply size. Its argument limits were checked by Claude Code in
-   `guest/call_proxy/agent.c`: a `bytes` or `Out` argument is at most 8192 bytes (`MAX_BLOB`), a
-   request line at most 16384 characters (`MAX_LINE`). The largest reply line was not checked. One
-   line of 1-bit mask is well under these limits.
+1. The agent's reply size. `MAX_BLOB` (8192) and `MAX_LINE` (16384) are confirmed in `agent.c`. The
+   largest reply line was not checked. A `GetDIBits` reply is hex, so 8192 bytes is a 16,384-character
+   reply line. Its send time is not measured.
 2. `base/space.py` (`DesktopSpace`, `Metrics`, `check_rect`) was not read in this revision.
 3. `actions/window/commands.py` (`Close`) was not read in this revision.
 4. The nominal `GetSysColor` values at each depth, beyond what section 12 records.
 5. Kerning. Section 12 measured `GetTextExtentPoint32A`, not whether kerning applies.
-6. The image's default depth, and whether the revert restores the display mode. This matters for R5.4
-   when a scene has no `display`.
-7. Whether a 1-bit or 4-bit BMP blends at each depth (R5.6). Not measured. For a palette BMP on an
-   8-bit screen, the palette entries may map to system colours differently, which is not measured
-   either.
-8. The `icons.py` branch named by the owner is not in this workspace. Its shape is not checked.
-9. Steering. Only `.kiro/steering/design-decisions.md` was read in this revision, and it loads
+6. The `icons.py` branch named by the owner is not in this workspace. Its shape is not checked.
+7. Steering. Only `.kiro/steering/design-decisions.md` was read in this revision, and it loads
    `docs/design/decisions.md`. Listing the steering folders failed (the path is a directory, and the read
    tool can't list it), so no other steering file was read.
-10. `git status`, the branch name and the test suite were not run in this revision. This run has no
-    shell.
-11. Timing. Stage 1 and stage 2 costs are not measured in this revision. Section 12 gives the measured
-    cost of one stage 1 call and the BMP build time.
-12. The source path of `VIEW.EXE` cited in R5.1 (`guest/picture_viewer/view.c`). AGENTS.md names
-    `view.exe` in the top-level `guest/` folder, and the path was not checked.
-13. The `put_file` chunk size. Not re-read. It affects timing only.
-14. The exact LOGFONT fields of the caption and message fonts, and whether they differ in anything but
-    weight and face (R3.3).
-15. How Windows shows leading or trailing spaces in a title, and whether a line with them centres as
+8. `git status`, the branch name and the test suite were not run in this revision. This run has no
+   shell.
+9. Timing. Stage 1 and stage 2 costs are not measured in this revision. Section 12 gives the measured
+   cost of one stage 1 call and the BMP build time, both for the earlier 24-bit sketch. The 1-bit send
+   time is not measured.
+10. The source path of `VIEW.EXE` cited in R5.1 (`guest/picture_viewer/view.c`). The file exists, and its
+    header says the picture is shown "on grey". The `COLOR_BTNFACE` call was not found in its first 80
+    lines, so R5.1 is unverified.
+11. The `put_file` chunk size. Not re-read. It affects timing only.
+12. Whether `CONTRIBUTING.md` lists the state apps as "picture and notepad", as R10.2 assumes.
+13. How Windows shows leading or trailing spaces in a title, and whether a line with them centres as
     expected. A line of spaces has no ink, so it takes an ink extent of 0 (R3.4).
-16. Whether `CONTRIBUTING.md` lists the state apps as "picture and notepad", as R10.2 assumes.
-17. How Windows clips a title wider than the title bar, and whether the window's title can be matched
+14. How Windows clips a title wider than the title bar, and whether the window's title can be matched
     with it (R1.7). This needs a screendump before the docs say it.
-18. The placement of the ink rows inside the line height bitmap (R3.1). Section 12 measured the ink as
-    203x11 pixels, and the line height as 13. The row offset is not measured.
 
-## 12. Measured on the real image (2026-12-02)
+## 12. Measured on the real image
+
+### 12.1 Earlier measurements (2026-12-02)
 
 Probes by Claude Code on the prepared image, outside the repo. Host CPU pressure was some avg10
 0.00 to 0.03 throughout.
@@ -669,22 +661,23 @@ Probes by Claude Code on the prepared image, outside the repo. Host CPU pressure
 - **Window frame.** `AdjustWindowRectEx(WS_OVERLAPPEDWINDOW)` adds (8, 27) at every depth, and a
   `Picture` opened at outer size (200, 150) has a client area of (192, 123). That matches. The
   prototype's (20, 32) left a grey margin of 12 by 5 pixels around the image.
-- **Blend.** A screendump of VIEW.EXE's `COLOR_BTNFACE` brush shows 184 at 16 bits and 192 at 8
-  and 24 bits. A 24-bit BMP filled with 192 shows as 192 at 16 bits, so it does **not** blend
-  there. A BMP filled with 184 blends at 16 and 8 bits but not at 24. So the grey depends on the
-  depth (R5.2). At 16 bits `GetPixel` disagrees with the screendump (brush 192, BMP 192 read as
-  200). Checks must use the screendump, which is what the video records.
-- **End to end.** A sketch built two styles from option C glyphs, a bold white-on-navy "art98" at 6x and a
-  regular black one at 7x, plus a 2x subtitle, as a hand-written 24-bit BMP of 360x136 or 360x121 pixels
-  (131 to 147 KB). It was shown in a `Picture` at the BMP size plus (8, 27) plus a 12 by 6 margin. At 8, 16
-  and 24 bits: every image pixel came out as one colour per BMP colour (0 pixels off), and the margin blended.
-  Building the BMP took 0.16 s. `add` took 1.1 to 1.45 s, mostly sending the file. The navy and white results
-  of this sketch (at 16 bits white 255 shows as 248 and navy 128 stays 128, unlike the real title bar at
-  (0, 0, 120)) are **no longer used**, because the titlebar style is dropped (C is moot). The grey, the blend
-  and the 24-bit size stay as measured facts. The sizes and the 0-pixel result are why the smaller-BMP test
-  in R5.6 exists.
+- **Blend, 24-bit BMP (superseded for the format by 12.2).** A screendump of VIEW.EXE's `COLOR_BTNFACE`
+  brush shows 184 at 16 bits and 192 at 8 and 24 bits. A 24-bit BMP filled with 192 shows as 192 at
+  16 bits, so it did **not** blend there. A BMP filled with 184 blended at 16 and 8 bits but not at 24.
+  The format is no longer 24-bit, so only the brush values stay as facts. At 16 bits `GetPixel`
+  disagrees with the screendump (brush 192, BMP 192 read as 200). Checks must use the screendump, which
+  is what the video records.
+- **End to end (sketch, superseded in part).** A sketch built two styles from option C glyphs, a bold
+  white-on-navy "art98" at 6x and a regular black one at 7x, plus a 2x subtitle, as a hand-written
+  24-bit BMP of 360x136 or 360x121 pixels (131 to 147 KB). It was shown in a `Picture` at the BMP size
+  plus (8, 27) plus a 12 by 6 margin. At 8, 16 and 24 bits: every image pixel came out as one colour
+  per BMP colour (0 pixels off), and the margin blended. Building the BMP took 0.16 s. `add` took 1.1 to
+  1.45 s, mostly sending the file. The navy and white results of this sketch (at 16 bits white 255
+  shows as 248 and navy 128 stays 128, unlike the real title bar at (0, 0, 120)) are **no longer used**,
+  because the titlebar style is dropped (C is moot). The sketch's BMP size is the 24-bit size that
+  12.2 replaces.
 
-### 12.1 Font sizes and GDI scaling (2026-12-02)
+### 12.1a Font sizes and GDI scaling (2026-12-02)
 
 Measured by Claude Code on the prepared image, outside the repo (a probe that drew "art98 Hello" at
 heights -11 to -64, regular and bold, off screen with option C). Kiro did not re-run it; the VM tests
@@ -702,7 +695,51 @@ in R9 repeat the size table.
   be read in one call. This is why Python does the scaling (Q2).
 - Stage 1 gave identical bits at depths 8, 16 and 24 (section 12, option C).
 
-## 13. Implications of the owner's decisions
+### 12.2 Smaller BMP, one LOGFONT, and the glyph rows (measured by Claude Code, 2026-12-03)
+
+Measured on the real image by Claude Code, 2026-12-03. Kiro did not re-run these probes.
+
+- **P1, the BMP depth.** A BMP with a 1-bit palette blends at 8, 16 and 24 bits when its grey is 192.
+  The 61 by 41 test gave these sizes: 24-bit 7,598 bytes; 1-bit 390 bytes; 4-bit 1,430 bytes.
+
+  | BMP | Grey in the BMP | 8 bits | 16 bits | 24 bits |
+  | --- | --- | --- | --- | --- |
+  | 24-bit | depth table (192, 184, 192) | blends | blends | blends |
+  | 1-bit or 4-bit palette | depth table | blends | does NOT: palette 184 shows as 176 | blends |
+  | 1-bit or 4-bit palette | 192 at every depth | blends | blends (192 shows as 184, the brush) | blends |
+
+  Black shows as (0, 0, 0) at every depth. A palette colour converts differently at 16 bits from a
+  24-bit pixel, which is why the depth table fails for the palette BMP and a flat 192 does not.
+
+  Result: one 1-bit BMP with palette entry 0 = (192, 192, 192) grey and entry 1 = (0, 0, 0) ink. The
+  grey table is gone, the 4-bit option is not built, and no 24-bit writer is built. The window's
+  depth caveat is gone too: a saved BigText's 1-bit BMP blends at any depth, so a state loaded at
+  another depth does not show a faint border. This removes R7.7 and the caveat from the docs.
+
+- **P2, one LOGFONT.** The message LOGFONT with `lfWeight = 700` gives the same bits as the caption
+  LOGFONT at 8, 10, 12, 14, 18 and 24 pt (heights -11, -13, -16, -19, -24 and -32, `lfWidth` 0). The text
+  was "Ágjpq|ÉÑ_ art98 Wy". Both faces are "MS Sans Serif", and the extents are identical. Result: one
+  message LOGFONT, with `lfHeight` set from `font_size`, `lfWidth` 0 and `lfWeight` 400 or 700. The
+  caption read is gone (R3.3).
+
+- **P3, the line bitmap.** A bitmap exactly `cx` by `cy` (from `GetTextExtentPoint32A`), with `TextOutA`
+  at (0, 0), holds the whole line. Compared with the same text drawn 6 px in from every edge of a larger
+  bitmap, nothing was clipped at any size, at weights 400 and 700, with accents and descenders. The ink
+  rows, as first row to last row of `cy` rows:
+
+  | `font_size` (pt) | Ink rows | Line height |
+  | --- | --- | --- |
+  | 8 | 0 to 12 | 13 |
+  | 10 | 0 to 15 | 16 |
+  | 12 | 0 to 19 | 20 |
+  | 14 | 0 to 23 | 24 |
+  | 18 | 1 to 28 | 29 |
+  | 24 | 0 to 35 | 37 |
+
+  Result: stage 1 draws into a `cx` by `cy` bitmap at (0, 0), with no padding and no row crop. Each line
+  is exactly `cy` rows, and lines stack at `cy` x `font_scale`. The re-measure case is gone (R3.1).
+
+## 13. Implications of the owner's decisions and the measurements
 
 Each entry says what follows, where it is in the code or docs, and whether it needs a requirement
 change, a design note, or nothing. Anything not checked in the code is marked "not verified".
@@ -710,32 +747,32 @@ change, a design note, or nothing. Anything not checked in the code is marked "n
 1. **BigText is a `Picture` subclass (R7.2, R7.5).** A function can't build the BMP, because it has no
    guest when it runs. A subclass has `attach`, which has the guest. `_state_base` writes any `Picture`
    subclass as `picture` (`win.py`), so no state code changes. *Requirement*, already in R7.5.
-2. **The BMP is built at attach, and the order is fixed (R7.3).** `Scene.add` calls `attach`, then
+2. **The chunked read is gone (R3.1).** `GetDIBits` runs once per line. The widest line one read holds
+   is in the table in the design, "Buffer sizes", and the work-area check keeps every allowed line under
+   it. *Design note*. The 8192-byte agent limit was checked in `agent.c` (section 10).
+3. **The BMP is built at attach, and the order is fixed (R7.3).** `Scene.add` calls `attach`, then
    reads `source`, then `to_state` runs at `get_state`. So the BMP exists from `attach` until the prop
    is dropped. *Design note*: `attach` sets the image name and the bytes together, because
    `Picture.attach` reads the name whenever the bytes are set (`picture.py`).
-3. **`source` is `None` (R7.4).** Nothing is recorded for a BigText, so a capture has no file
+4. **`source` is `None` (R7.4).** Nothing is recorded for a BigText, so a capture has no file
    dependency for it. A fake path would break every solo run, because `_start_from_capture` raises on a
    missing recorded path. *Requirement*, in R7.4.
-4. **No state app and no state code change (R2.3, R10.2).** `APPS`, `state.py`, `default_title`, the
+5. **No state app and no state code change (R2.3, R10.2).** `APPS`, `state.py`, `default_title`, the
    state docs and `setstate.py` stay as they are. The removed items are: the `bigtext` app, its
    `WINDOW_FIELDS` and `_ORDER` entries, the nested `bigtext` key, the exact-class match, the size check
    at load, and the state-rebuild tests. *Requirement change*, made in this revision.
-5. **The depth caveat is narrower than first stated (R7.7).** `get_state` always writes `display`, and
-   `apply_state` sets it before the windows open (`setstate.py`). So the caveat shows only for an edited
-   `display`, or a state with no `display`. *Requirement*, in R7.7. The owner should know this, since the
-   example in the decision (saved at 16, loaded at 24) happens only through an edit.
-6. **Staleness is the source hash of the methods (R7.8).** A BigText's arguments live in `setup` or an
+6. **Staleness is the source hash of the methods (R7.7).** A BigText's arguments live in `setup` or an
    earlier section method, so an edit there is caught by `_hashes`. The BMP bytes are caught by the state
    file's sha256. BigText's library code is not tracked, which the docs say (R10.3).
 7. **Win32 additions (R2.5, R6.1).** `win32.py` has no `SPI_GETNONCLIENTMETRICS`, no LOGFONT offsets, no
-   `WS_OVERLAPPEDWINDOW`, and no `AdjustWindowRectEx` helper. The values come from the Windows SDK. Their
-   use is checked only by the VM tests in R9. *Design note*.
-8. **The bold source is the caption LOGFONT for bold, the message LOGFONT for regular (R3.3).** One
-   `SPI_GETNONCLIENTMETRICS` call gives both. Whether `lfWeight = 700` on the message LOGFONT gives the same
-   bits is a probe, not a design input (section 11, item 14). *Requirement*, in R3.3.
-9. **The BMP depth order (R5.6).** `check_bmp` accepts 1 and 4 bits (`guestfiles.py`). Whether either
-   blends at every depth is not measured (section 11, item 7). *Requirement*, in R5.6.
+   `WS_OVERLAPPEDWINDOW`, and no `AdjustWindowRectEx` helper. No depth helper is added. The values come
+   from the Windows SDK. Their use is checked only by the VM tests in R9. *Design note*.
+8. **One LOGFONT (R3.3, changed by measurement).** One `SPI_GETNONCLIENTMETRICS` call gives the message
+   LOGFONT. Stage 1 sets its height, width and weight. Measured (section 12.2, P2): the message LOGFONT
+   with weight 700 gives the same bits as the caption LOGFONT. *Requirement*, in R3.3.
+9. **One 1-bit BMP (R4.1, R5.4, changed by measurement).** `check_bmp` accepts 1 bits (`guestfiles.py`).
+   Measured (section 12.2, P1): a 1-bit BMP with palette grey 192 blends at 8, 16 and 24 bits. The
+   24-bit writer, the 4-bit option and the depth table are not built. *Requirement*, in R4.1 and R5.4.
 10. **Centring on the ink (R3.4, R4.5).** Stage 1 returns the ink extent. Stage 2 cuts each line's mask to
     its ink columns before it places it. Section 12 measured 203 px of ink and 205 px of advance for one
     regular line. *Requirement*, in R3.4 and R4.5.
@@ -746,14 +783,14 @@ change, a design note, or nothing. Anything not checked in the code is marked "n
     *Requirement*.
 13. **Long titles (R1.7).** Windows clips a long title. The stored title is the whole string, and
     `check_state` compares it whole (`setstate.py`). The look needs a screendump before the docs say it
-    (section 11, item 17). *Requirement*, in R1.7 and R10.1.
+    (section 11, item 14). *Requirement*, in R1.7 and R10.1.
 14. **Empty titles (R1.7).** `title_problem` accepts an empty string, and `Picture` doesn't refuse one. So
     the refusal is BigText's own check: an empty default or given title raises `UsageError`. *Requirement*,
     in R1.7.
-15. **The docs and the skill (R10).** The docs gain a `BigText` section, a depth caveat and the `picture`
-    note. The states table does not change. The skill's list is in R10.7. *Requirement*, in R10.
-16. **No host file (R7.11).** Stage 1 and stage 2 output stay in memory. If a debug run needs a file, it goes
-    under `work/` (R3.6). *Requirement*, in R7.11.
+15. **The docs and the skill (R10).** The docs gain a `BigText` section and the `picture` note. The
+    states table does not change. The skill's list is in R10.7. *Requirement*, in R10.
+16. **No host file (R7.10).** Stage 1 and stage 2 output stay in memory. If a debug run needs a file, it goes
+    under `work/` (R3.6). *Requirement*, in R7.10.
 17. **The old rebuild and its tests (R9).** The unit tests for the `bigtext` reader and the state rebuild
     are gone. A saved BigText is tested as a `picture` (R9). No code exists yet, so nothing in the repo needs
     removing.
@@ -761,3 +798,5 @@ change, a design note, or nothing. Anything not checked in the code is marked "n
     `setstate.py`, `state.py`, `win32.py` and `guestfiles.py` hold no navy, subtitle or style code. A search
     of the whole repo (by Claude Code, 2026-12-03) for `subtitle` and `style=` found only an archived plan
     (`docs/archive/MANIM_MAPPING_PLAN.md`, about video subtitles).
+19. **The glyph rows (R3.1, changed by measurement).** The bitmap is exactly `cx` by `cy`, and `TextOutA`
+    at (0, 0) holds the whole line (section 12.2, P3). No padding and no row crop. *Requirement*, in R3.1.
