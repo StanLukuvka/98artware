@@ -178,13 +178,19 @@ share. Each of the others needs a 98artware checkout with its VM running; none r
 | Repository | What it is |
 | --- | --- |
 | **98artware** (this one) | art98 itself: the library, the `art98` command, the VM and the scene docs. Start here. |
-| [98artware-server](https://github.com/StanLukuvka/98artware-server) | A render server. Send a scene file over HTTP and get an MP4 back, with no VM on your own machine. |
+| [98artware-server](https://github.com/StanLukuvka/98artware-server) | A render server. Whoever hosts it runs the VM; everyone else sends a scene file over HTTP and gets an MP4 back, with no VM of their own. |
 | [98artware-kirocrew](https://github.com/StanLukuvka/98artware-kirocrew) | Artware98, a Kiro Crew app. Agents see and drive the desktop, keep scenes in git and render them. |
 | [98artware-hermes](https://github.com/StanLukuvka/98artware-hermes) | A plugin for the Hermes agent: tools to drive the desktop and render scenes, a dashboard tab with a live view, and a scene-writing skill. |
 | [98artware-claude](https://github.com/StanLukuvka/98artware-claude) | A plugin for Claude Code with the same tools as the Hermes plugin. |
 
-The server and the Crew app use the art98 in your checkout. The two plugins carry their own copy
-of the library, so each plugin's README says which art98 commit to run the VM from.
+Which art98 each one runs with:
+
+| | The art98 it uses | The checkout its VM runs from |
+| --- | --- | --- |
+| Server, Crew app | The one in your checkout | Current art98, 0.3.0 |
+| Hermes plugin, Claude Code plugin | Their own bundled copy, 0.1.0 | The same old commit, named in each plugin's README |
+
+So a plugin and the Crew app cannot share one checkout. Keep two clones if you use both.
 
 ## Docs
 
@@ -206,8 +212,9 @@ Every page is listed in [docs/README.md](docs/README.md).
 
 ## Status
 
-The version is 0.3.0. The [changelog](CHANGELOG.md) has what each release changed, and
-[docs/status.md](docs/status.md) has what is built and what is next.
+The version is 0.3.0, on the `dev` branch and not tagged as a release yet. The [changelog](CHANGELOG.md) has what each release changed, and
+[docs/status.md](docs/status.md) has what is built, what is next, and the
+[known bugs](docs/status.md#known-bugs-on-hold).
 
 Good to know before you start:
 
@@ -235,7 +242,7 @@ were taken before the VM service, when a render could still run QEMU on the host
 | A Set with two windows and an image | 1.2 to 1.6 s |
 | The MVP scene, 257 frames | 5.5 s on host QEMU, 6.2 s through the container |
 | Frames of the MVP scene that differ, host QEMU against container, and host-built image against container-built | 0 of 257 |
-| All 32 scene-docs samples through the container, three at a time | 38 s |
+| 32 scene-docs samples through the container, three at a time | 38 s |
 | One recorded frame, host QEMU and through the container on Linux | 5.6 to 6.3 ms and 6.8 to 7.0 ms ([timing](docs/design/container.md#timing)) |
 | `PING` round trip | About 5 ms |
 | `put_file` | 100 to 190 KB/s |
