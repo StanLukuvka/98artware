@@ -9,12 +9,14 @@ import sys
 import traceback
 from pathlib import Path
 
+from . import remote
 from .container import freshness, service
 from .container.host import ENGINE
 from .errors import Art98Error
 from .guest.bridge import READY_TIMEOUT
 from .guest.guestfiles import guest_build
 from .output.gif import GIF_COLORS, GIF_DITHER, GIF_FPS, GIF_SCALE, GifOptions
+from .remote import RemoteError
 from .settings import CONTAINER_CONTROL_PORT, CONTAINER_VNC_PORT, load
 
 KEY_SECRET_FILE = Path(
@@ -176,9 +178,31 @@ def _load_scene(path: Path, name: str | None) -> type:
     raise SystemExit(f"error: choose a scene from {path}: {choices}")
 
 
+def _render_remote(args, config: Path) -> int:
+    """Send the scene file to a server: no scene import, settings, VM or ffmpeg."""
+    flags = {
+        "--gif": args.gif,
+        "--section": args.section,
+        "--gif-fps": args.gif_fps,
+        "--gif-colors": args.gif_colors,
+        "--gif-scale": args.gif_scale,
+        "--gif-dither": args.gif_dither,
+    }
+    for flag, value in flags.items():
+        if value is not None:
+            raise RemoteError(f"{flag} can't be used with --remote: it returns an MP4")
+    if args.output and args.output.suffix.lower() == ".gif":
+        raise RemoteError("-o can't end in .gif with --remote: it returns an MP4")
+    written = remote.render(config, args.file, args.scene, args.output, args.wait)
+    print(f"Wrote {written}")
+    return 0
+
+
 def cmd_render(args) -> int:
     from .anim import render
 
+    if args.remote or os.environ.get("ART98_REMOTE"):
+        return _render_remote(args, Path(args.remote or os.environ["ART98_REMOTE"]))
     scene = _load_scene(args.file, args.scene)
     settings = load(args.work)
     freshness.warn()
@@ -272,7 +296,8 @@ def _wait_option(command) -> None:
         default=0.0,
         metavar="S",
         help="if the VM is busy, retry for up to S seconds (default 0: fail at once); "
-        "only Busy is retried",
+        "only Busy is retried; with --remote it is the overall time limit "
+        "(default 900 s)",
     )
 
 
@@ -328,6 +353,13 @@ def main(argv: list[str] | None = None) -> int:
             "play only this section, from the capture an earlier full render made "
             "(output defaults to SCENE-NAME.mp4)"
         ),
+    )
+    command.add_argument(
+        "--remote",
+        type=Path,
+        metavar="FILE",
+        help="render on a remote server named in this JSON file (or set "
+        "ART98_REMOTE); one MP4, no --gif or --section; --work is not used",
     )
     command.add_argument("--work", type=Path, default=None, help=WORK_HELP)
     command.add_argument(

@@ -191,7 +191,8 @@ Plays a scene on the running VM and writes the video. It attaches to the VM, rev
 |------|---------|--------|
 | `--section NAME` | | Play only that section of the scene, from the state a full render captured at its boundary. The output defaults to `<Scene>-<NAME>.mp4`. See [Sections](../scenes/scene-api.md#sections) |
 | `--work PATH` | `[vm] work` | The work folder |
-| `--wait S` | 0 | If the VM is busy, retry for up to `S` seconds, then fail with `busy`. Only "busy" is retried |
+| `--remote FILE` | `ART98_REMOTE` | Render on a remote server named in a JSON file, with no local VM, so `--work` is not used. See [Rendering on a remote server](config.md#rendering-on-a-remote-server) |
+| `--wait S` | 0 | If the VM is busy, retry for up to `S` seconds, then fail with `busy`. Only "busy" is retried. With `--remote` it is instead the overall time limit for the job (default 900 s) |
 
 Errors:
 

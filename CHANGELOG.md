@@ -5,6 +5,16 @@ All notable changes to art98 are listed here. The format follows
 [semantic versioning](https://semver.org/). Before 0.1.0 the work was logged in
 [build history](docs/archive/build-history.md).
 
+## [Unreleased]
+
+### Added
+
+- `art98 render FILE --remote REMOTE.json`, or `ART98_REMOTE`, renders on an art98 server and
+  saves the MP4 it returns, with no VM on your machine. The JSON file holds the server's `url`
+  and optional `headers`; `${NAME}` in a header value is filled from the environment. It sends
+  the scene's own file only, and refuses `--gif`, `--section` and the `--gif-*` options. See
+  [Rendering on a remote server](docs/setup/config.md#rendering-on-a-remote-server).
+
 ## [0.3.0] - 2026-12-04
 
 A scene's sections can be rendered alone, and every window a scene sees is now a prop. A scene
