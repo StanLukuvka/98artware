@@ -11,7 +11,7 @@ CANVAS = (300, 250)
 
 
 class Hero(Scene):
-    desktop = "stock"  # the taskbar and icons say "Windows 98" at a glance
+    desktop = Desktop("stock")  # the taskbar and icons say "Windows 98" at a glance
 
     def construct(self):
         self.pointer.place((400, 500))
@@ -66,5 +66,5 @@ class Hero(Scene):
         )
         self.add(box)
         self.pause(0.7)
-        self.play(Click(box.button("Yes"), run_time=0.6))
+        self.play(Close(box, via=box.button("Yes"), run_time=0.6))
         self.pause(1.2)

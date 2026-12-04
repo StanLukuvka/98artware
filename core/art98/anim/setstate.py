@@ -2,19 +2,21 @@
 
 A Set is revert, apply, check. `Scene.set_state` runs it: it finds and loads the
 file, calls `Session.revert`, then `apply_state` here, then `check_state`. Apply
-opens the state's windows back to front, so each new one lands on top, and
-places the pointer last. Check reads back what the state describes and fails on
-any difference. Anything the state leaves out isn't checked.
+opens the state's windows in list order (the taskbar order), restacks them in
+the state's z-order when one is given, and places the pointer last. Check reads
+back what the state describes and fails on any difference. Anything the state
+leaves out isn't checked.
 """
 
 from __future__ import annotations
 
 from ..actions.apps import APPS
+from ..actions.desktop_icon import DesktopIcon
 from ..base.units import clamp
-from ..desktop import set_colour, set_wallpaper
+from ..desktop import desktop_items, set_colour, set_wallpaper
 from ..errors import GuestError
 from ..guest.disc import wait_for_disc
-from ..guest.guestfiles import check_bmp, read_bmp_header
+from ..guest.guestfiles import check_bmp, check_text, read_bmp_header
 from ..guest.win32 import (
     BITSPIXEL,
     COLOR_DESKTOP,
@@ -44,6 +46,9 @@ PIXEL_TOLERANCE = {16: 12, 24: 2, 32: 2}
 TASKBAR_MARGIN = 12
 # The Win98 pointer is 32x32 pixels, with its hot spot near the top left corner.
 CURSOR_SIZE = 32
+# A desktop icon's cell, as offsets from its top left: 22 left, 2 up, 54 right, 64 down. It keeps
+# the wallpaper sample clear of the image and its label. An estimate, not measured.
+ICON_CELL = (22, 2, 54, 64)
 
 
 class StateMismatch(GuestError):
@@ -65,18 +70,30 @@ def apply_state(scene, state: State) -> dict:
     """Make the reverted desktop match the state. Returns its props by window id."""
     guest = scene.guest
     if state.display and display_mode(guest) != state.display:
-        set_display_mode(guest, *state.display, persist=False)
+        # Persisted, or Explorer leaves the taskbar where the old mode had it.
+        # The registry write is undone with everything else at the next revert.
+        set_display_mode(guest, *state.display, persist=True)
         scene.prepare_desktop()
-    desk = state.desktop
-    if desk and desk.fill_colour:
-        set_colour(guest, desk.fill_colour)
-    if desk and desk.wallpaper:
-        scene.session.attach_disc({DISC_NAME: desk.wallpaper.data})
-        set_wallpaper(guest, wait_for_disc(guest, DISC_NAME), desk.style)
+    apply_state_desktop_state = state.desktop
+    if apply_state_desktop_state and apply_state_desktop_state.fill_colour:
+        set_colour(guest, apply_state_desktop_state.fill_colour)
+    if apply_state_desktop_state and apply_state_desktop_state.wallpaper:
+        scene.session.attach_disc({DISC_NAME: apply_state_desktop_state.wallpaper.data})
+        set_wallpaper(
+            guest, wait_for_disc(guest, DISC_NAME), apply_state_desktop_state.style
+        )
+        scene._wallpaper = (
+            apply_state_desktop_state.wallpaper,
+            apply_state_desktop_state.style,
+        )  # for Scene.get_state
     props = {}
+    icons = apply_state_desktop_state.icons if apply_state_desktop_state else ()
+    for icon in icons:  # after the wallpaper, before the windows
+        props[icon.id] = DesktopIcon.from_state(icon)
+        scene.add(props[icon.id], id=icon.id)
     for window in state.windows:
         prop = APPS[window.app].from_state(window)
-        scene.add(prop)
+        scene.add(prop, id=window.id)
         props[window.id] = prop
         # Maximizing activates the window, so it's done before the next one
         # opens on top of it, and the order stays back to front.
@@ -84,9 +101,20 @@ def apply_state(scene, state: State) -> dict:
             command = SW_SHOWMINNOACTIVE if window.show == "minimized" else SW_MAXIMIZE
             show_window(guest, prop.hwnd, command)
             prop.refresh()
+    # Creation order is the taskbar order and stays as it is. A stack only
+    # changes the z-order: raise the windows back to front, then activate the
+    # frontmost one so its title bar and taskbar button are highlighted.
+    if state.stack is not None:
+        shown = [w for w in state.back_to_front if w.show != "minimized"]
+        for window in shown:
+            props[window.id].bring_to_front()
+        if shown:
+            front = props[shown[-1].id]
+            if guest.user32.GetForegroundWindow().value != front.hwnd:
+                front.activate()
     # A window moving off another can leave desktop pixels on its frame, so
     # every window is repainted, back to front (design doc: "Stray pixels").
-    for window in state.windows:
+    for window in state.back_to_front:
         repaint_window(guest, props[window.id].hwnd)
     if state.pointer:
         scene.pointer.place(state.pointer)
@@ -130,6 +158,7 @@ def wallpaper_sample(state: State, width: int, height: int, work_bottom: int):
     the box it fills from `state.pointer` counts as covered.
     """
     shown = [w for w in state.windows if w.show != "minimized"]
+    icons = state.desktop.icons if state.desktop else ()
     for x, y in (
         (width // 2, height // 2),
         (width // 4, height // 4),
@@ -140,6 +169,12 @@ def wallpaper_sample(state: State, width: int, height: int, work_bottom: int):
         if state.pointer and (
             state.pointer[0] <= x < state.pointer[0] + CURSOR_SIZE
             and state.pointer[1] <= y < state.pointer[1] + CURSOR_SIZE
+        ):
+            continue
+        if any(
+            icon.at[0] - ICON_CELL[0] <= x < icon.at[0] + ICON_CELL[2]
+            and icon.at[1] - ICON_CELL[1] <= y < icon.at[1] + ICON_CELL[3]
+            for icon in icons
         ):
             continue
         if not any(
@@ -155,33 +190,41 @@ def wallpaper_sample(state: State, width: int, height: int, work_bottom: int):
 
 
 def expected_pixels(
-    desk, screen: tuple[int, int], colour: tuple[int, int, int], x: int, y: int
+    expected_pixels_desktop_state,
+    screen: tuple[int, int],
+    colour: tuple[int, int, int],
+    x: int,
+    y: int,
 ):
-    """The colours a wallpaper in `desk.style` may put at screen (x, y), best guess first, or None if it can't be told.
+    """The colours a wallpaper in the state's `style` may put at screen (x, y), best guess first, or None if it can't be told.
 
     Tile is exact. Stretch and center guess which BMP pixel lands on the point, and
     Windows may round differently, so the 3x3 pixels around the guess all count. A
     center point on or next to the image's edge may also show the fill colour.
     """
-    data = desk.wallpaper.data
+    data = expected_pixels_desktop_state.wallpaper.data
     width, height = check_bmp(data)
-    if desk.style == "tile":
+    if expected_pixels_desktop_state.style == "tile":
         guess = bmp_pixel(data, x % width, y % height)
         return None if guess is None else [guess]
-    if desk.style == "stretch":
+    if expected_pixels_desktop_state.style == "stretch":
         gx, gy = x * width // screen[0], y * height // screen[1]
     else:
         gx, gy = x - (screen[0] - width) // 2, y - (screen[1] - height) // 2
-    if desk.style == "center" and not (-1 <= gx <= width and -1 <= gy <= height):
+    if expected_pixels_desktop_state.style == "center" and not (
+        -1 <= gx <= width and -1 <= gy <= height
+    ):
         return [colour]
     wanted = []
-    if desk.style == "center" and not (0 <= gx < width and 0 <= gy < height):
+    if expected_pixels_desktop_state.style == "center" and not (
+        0 <= gx < width and 0 <= gy < height
+    ):
         wanted.append(colour)
     points = [(gx, gy)] + [
         (gx + dx, gy + dy) for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dx or dy
     ]
     for px, py in points:
-        if desk.style == "stretch":
+        if expected_pixels_desktop_state.style == "stretch":
             px, py = clamp(px, 0, width - 1), clamp(py, 0, height - 1)
         elif not (0 <= px < width and 0 <= py < height):
             if colour not in wanted:
@@ -199,9 +242,12 @@ def check_state(guest, space, state: State, props: dict) -> None:
     """Raise StateMismatch listing every way the guest differs from the state."""
     problems = display_problems(guest, state)
     problems += colour_problems(guest, state)
-    desk = state.desktop
-    if desk and desk.wallpaper:
-        problem = wallpaper_problem(guest, state, desk, space.work_area[3])
+    problems += icon_problems(guest, state)
+    check_state_desktop_state = state.desktop
+    if check_state_desktop_state and check_state_desktop_state.wallpaper:
+        problem = wallpaper_problem(
+            guest, state, check_state_desktop_state, space.work_area[3]
+        )
         if problem:
             problems.append(problem)
     found = {w.hwnd: w for w in guest.windows()}
@@ -222,15 +268,37 @@ def display_problems(guest, state: State) -> list[str]:
 
 
 def colour_problems(guest, state: State) -> list[str]:
-    desk = state.desktop
-    if not (desk and desk.fill_colour):
+    colour_problems_desktop_state = state.desktop
+    if not (
+        colour_problems_desktop_state and colour_problems_desktop_state.fill_colour
+    ):
         return []
     actual = rgb(guest.user32.GetSysColor(COLOR_DESKTOP).value & 0xFFFFFF)
-    if actual == tuple(desk.fill_colour):
+    if actual == tuple(colour_problems_desktop_state.fill_colour):
         return []
     return [
-        f"desktop.fill_colour: {list(desk.fill_colour)} wanted, the guest has {list(actual)}"
+        f"desktop.fill_colour: {list(colour_problems_desktop_state.fill_colour)} wanted, the guest has {list(actual)}"
     ]
+
+
+def icon_problems(guest, state: State) -> list[str]:
+    """Each state icon that isn't in the desktop list, or is at another place."""
+    if not state.desktop or not state.desktop.icons:
+        return []  # no icons: the desktop list isn't read
+    listed = desktop_items(guest)
+    problems = []
+    for icon in state.desktop.icons:
+        where = f"desktop.icons[{icon.id}]"
+        entry = listed.get(icon.label.casefold())
+        if entry is None:
+            problems.append(f"{where}: {icon.label!r} isn't on the desktop")
+            continue
+        found = [entry[2], entry[3]]
+        if found != list(icon.at):
+            problems.append(
+                f"{where}: at {list(icon.at)} wanted, the guest has {found}"
+            )
+    return problems
 
 
 def window_problems(guest, state: State, props: dict, found: dict) -> list[str]:
@@ -246,6 +314,10 @@ def window_problems(guest, state: State, props: dict, found: dict) -> list[str]:
             problems.append(
                 f"{where}: title {window.title!r} wanted, the guest has {real.title!r}"
             )
+        if window.text is not None:
+            wanted = check_text(window.text.data).decode("cp1252")
+            if props[window.id].text != wanted:
+                problems.append(f"{where}: text differs from {window.text.path.name}")
         show = show_state(guest, real.hwnd)
         if show != window.show:
             problems.append(f"{where}: {window.show} wanted, the window is {show}")
@@ -264,10 +336,11 @@ def window_problems(guest, state: State, props: dict, found: dict) -> list[str]:
 
 
 def stacking_problems(state: State, props: dict, found: dict) -> list[str]:
-    """Top-level windows come back front to back, and the state lists them
-    back to front. Windows 98 sends a minimized window to the bottom, so only
-    the others are compared."""
-    stacked = [w for w in reversed(state.windows) if w.show != "minimized"]
+    """Top-level windows come back front to back. The state's `stack` gives
+    the back-to-front order (or the list order when there is no stack), so the
+    reverse of that is expected front to back. Windows 98 sends a minimized
+    window to the bottom, so only the others are compared."""
+    stacked = [w for w in reversed(state.back_to_front) if w.show != "minimized"]
     wanted = [props[w.id].hwnd for w in stacked]
     order = [hwnd for hwnd in found if hwnd in wanted]
     if len(order) != len(wanted) or order == wanted:
@@ -289,7 +362,9 @@ def pointer_problems(guest, state: State) -> list[str]:
     return [f"pointer: {list(state.pointer)} wanted, the guest has {list(actual)}"]
 
 
-def wallpaper_problem(guest, state: State, desk, work_bottom: int) -> str | None:
+def wallpaper_problem(
+    guest, state: State, wallpaper_problem_desktop_state, work_bottom: int
+) -> str | None:
     """The wallpaper can't be read back (SPI_GETDESKWALLPAPER gives nothing), so one pixel is compared."""
     width, height, depth = display_mode(guest)
     tolerance = PIXEL_TOLERANCE.get(depth)
@@ -300,7 +375,9 @@ def wallpaper_problem(guest, state: State, desk, work_bottom: int) -> str | None
     if point is None:
         return None
     colour = guest.user32.GetSysColor(COLOR_DESKTOP).value & 0xFFFFFF
-    wanted = expected_pixels(desk, screen, rgb(colour), *point)
+    wanted = expected_pixels(
+        wallpaper_problem_desktop_state, screen, rgb(colour), *point
+    )
     if wanted is None:
         return None
     got = screen_pixel(guest, *point)

@@ -45,7 +45,7 @@ def write_gif(
         f"[b][palette]paletteuse=dither={o.dither}:diff_mode=rectangle"
     )
     run_ffmpeg(
-        ["-i", str(source), "-filter_complex", graph, "-loop", "0"],
+        ["-i", str(Path(source).resolve()), "-filter_complex", graph, "-loop", "0"],
         Path(output),
         "making the GIF",
         stage,

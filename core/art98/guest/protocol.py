@@ -8,6 +8,7 @@ from ..errors import Art98Error, UsageError
 
 ENCODING = "cp1252"
 PROTOCOL_VERSION = 1
+MAX_BLOB = 8192  # the largest in or out buffer the agent takes; mirrors guest/call_proxy/agent.c
 
 
 class FrameError(Art98Error, ValueError):

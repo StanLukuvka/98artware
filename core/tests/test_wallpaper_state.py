@@ -95,7 +95,6 @@ def test_every_desktop_error_message(tmp_path):
     assert problems(tmp_path, {"style": "tile"}) == ["desktop.style: needs a wallpaper"]
     assert problems(tmp_path, {"icons": [], "tray": 1, "bogus": 2}) == [
         "desktop.bogus: unknown field",
-        "desktop.icons: not supported yet: desktop icons come after this milestone",
         "desktop.tray: not supported yet: the tray comes after this milestone",
     ]
     assert problems(tmp_path, [1]) == ["desktop: should be an object"]
@@ -158,7 +157,7 @@ def stub_scene(guest, log, monkeypatch):
         guest=guest,
         session=Session(log),
         pointer=None,
-        add=lambda prop: log.append("add"),
+        add=lambda prop, id=None: log.append("add"),
     )
 
 

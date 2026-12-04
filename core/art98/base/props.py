@@ -46,6 +46,8 @@ class Box:
     """
 
     claims: tuple[str, ...] = ()
+    # True for a prop that can only move in one frame (a DesktopIcon). MoveAlongPath refuses it.
+    one_frame_moves = False
     LAYOUT = frozenset(
         (
             "shift",
@@ -153,6 +155,12 @@ class Box:
 
 class Prop(Box):
     """Something on stage. Adding it to a scene is what brings it to life."""
+
+    # The id a scene knows this prop by (`add(prop, id=...)`, or a state's window id).
+    state_id: str | None = None
+    # True when `scene.remove` takes the prop off with its own `remove()`. Windows and the pointer
+    # stay False: `Close` takes them off, and says what is wrong when it can't.
+    removable = False
 
     def __init__(self, x: float = 0, y: float = 0, width: float = 0, height: float = 0):
         super().__init__(x, y, width, height)

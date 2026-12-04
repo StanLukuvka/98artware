@@ -5,8 +5,8 @@ Everything here comes from `from art98.anim import *`. For what you pass to `pla
 
 Positions are screen pixels, with `(0, 0)` at the top left and y running down. The screen is
 800 x 600 unless the desktop is set to another [display mode](../setup/image.md#display). The
-[work area](#desktop-space) is the whole screen on the default blank desktop, and above the
-taskbar on the stock one.
+[work area](#desktop-space) is the whole screen on the default blank desktop, unless the taskbar
+is on, and above the taskbar on the stock one.
 
 ## Scene
 
@@ -17,19 +17,18 @@ Subclass it and write `construct`. One scene is one recording.
 | Attribute | Meaning |
 | --- | --- |
 | `output_fps` | Frames per second of the finished video: set it to match your edit timeline (24, 30, 60). It is not a capture or run rate. Default 30. |
-| `desktop` | `"blank"`, the default: a black screen with no icons, taskbar or Start menu, and the work area the whole screen. `"stock"`: the Windows 98 desktop as the `ready` snapshot has it. Either is set again after every revert. See [Blank start](../design/blank-start.md). |
-| `pointer_visible` | On a blank desktop, whether the pointer is drawn. Default `False`. It still moves and clicks either way. Paint's tools still draw their own pointer over the canvas. It can't change partway through a scene. The stock desktop always draws it. |
+| `desktop` | A [`Desktop`](#desktop-options), and nothing else: a string is refused. `Desktop()`, the default, is the blank preset: a black screen with no icons, taskbar, pointer or Start menu, and the work area the whole screen. `Desktop("stock")` is the Windows 98 desktop as the `ready` snapshot has it, pointer included. `Desktop(pointer=True)` is blank with the pointer drawn, and `Desktop("stock", clock=False)` writes single parts over a preset. It is resolved once when `run` starts and set again after every revert; changing it during a run is an error. See [Desktop options](#desktop-options) and [Blank start](../design/blank-start.md). |
 | `state` | A [state file](#states) to set the desktop to before `setup`. Default `None`, the plain desktop. |
 | `guest` | The raw [`Bridge`](bridge.md). |
 | `vm` | The QEMU `VM`, for real key presses and captures. |
 | `pointer` | The [`Pointer`](#pointer). |
 | `props` | The props on stage. |
-| `work_area` | `(left, top, right, bottom)` of the work area: the whole screen when blank, above the taskbar when stock. Read from `space`. |
+| `work_area` | `(left, top, right, bottom)` of the work area: the whole screen when the taskbar is off, above it when it is on. Read from `space`. |
 | `screen` | The same area as a `Box`, to measure against. |
 | `space` | The [desktop space](#desktop-space): screen, work area, taskbar and metrics, as read from the guest. |
 | `strict_placement` | `False` by default. `True` makes a clamped size or a lost window raise `PlacementError` instead of warning. |
 | `recorder` | The [`Recorder`](bridge.md#recorder) the frames go to. |
-| `sections` | `(name, time)` for each [`next_section`](#clips) so far. |
+| `sections` | `(name, time)` for each [`section`](#clips) so far. |
 | `time` | Video time in seconds: frames written over `output_fps`, across every [clip](#clips). It never reads a clock. |
 
 | Hook | Runs |
@@ -41,14 +40,202 @@ Subclass it and write `construct`. One scene is one recording.
 `Scene.render(output=None, *, session, **options)` plays the scene on a session from
 `art98.attach()` and renders from Python. The options are those of [`render`](#rendering).
 
-A scene class that still sets the retired `clock` attribute is refused when the class is
-defined, with a `UsageError` saying why.
+A scene that has the retired `pointer_visible` attribute is refused with a `UsageError` that says
+to write `desktop = Desktop(pointer=True)`. The check runs when the class is defined (the class
+itself, or a mixin it inherits from) and at the start of `run` (an instance, or a class attribute
+added after the definition). It does not see one set during `construct`.
+
+### Desktop options
+
+`desktop` takes a `Desktop`. A preset is a starting point; a `Desktop` names a preset and then
+writes single parts over it.
+
+`Desktop(preset="blank", *, icons=None, pointer=None, taskbar=None, buttons=None,
+quick_launch=None, tray=None, clock=None)`
+
+Each option is `True`, `False` or left out, and left out means the preset's value. The options
+are keyword-only, so `Desktop("stock", False)` is a `TypeError`, and so is a misspelled option such
+as `Desktop(clok=False)`. A preset name on its own is not accepted: `desktop = "stock"` is
+refused, with a message that says to write `Desktop("stock")`.
+
+| Preset | Parts that show |
+| --- | --- |
+| `"blank"` | None, and the pointer is hidden unless `pointer=True`. It also makes the colour black, turns off the interface effects and disables the desktop's right-click menu, as in [Blank start](../design/blank-start.md). The default. |
+| `"stock"` | All of them. It changes nothing in the guest. |
+
+A part is one piece of the shell. Some sit under another: the taskbar holds the window buttons,
+Quick Launch and the tray, and the tray holds the clock.
+
+| Option | Level | Sits under | Hidden by |
+| --- | --- | --- | --- |
+| `icons` | 0 | nothing | nothing |
+| `pointer` | 0 | nothing | nothing |
+| `taskbar` | 0 | nothing | nothing |
+| `buttons` | 1 | `taskbar` | `taskbar` |
+| `quick_launch` | 1 | `taskbar` | `taskbar` |
+| `tray` | 1 | `taskbar` | `taskbar` |
+| `clock` | 2 | `tray` | `tray`, `taskbar` |
+
+A part that is off hides the ones under it, so `clock` shows only when `tray` and `taskbar` are
+both on. Writing an option under an off part has no effect, and art98 warns about it (below). The
+work area is the whole screen when `taskbar` is off, and the stock work area otherwise: hiding
+the buttons, Quick Launch, tray or clock leaves the taskbar its size, so the work area does not
+change.
+
+The clock hidden on the stock desktop:
+
+```python
+from art98.anim import *
+
+
+class NoClock(Scene):
+    """The stock desktop with the clock hidden."""
+
+    desktop = Desktop("stock", clock=False)
+
+    def construct(self):
+        self.add(Notepad("Untitled - Notepad", at=(80, 60)))
+        self.wait(1)
+```
+
+A taskbar on the black desktop, with no window buttons:
+
+```python
+from art98.anim import *
+
+
+class BlankWithTaskbar(Scene):
+    """Black desktop, no icons, but a taskbar with no window buttons."""
+
+    desktop = Desktop("blank", taskbar=True, buttons=False)
+
+    def construct(self):
+        self.add(Notepad("Untitled - Notepad", at=(80, 60)))
+        self.wait(1)
+```
+
+The stock desktop with no taskbar and no pointer:
+
+```python
+from art98.anim import *
+
+
+class StockNoTaskbarNoPointer(Scene):
+    """The stock desktop with no taskbar and no pointer."""
+
+    desktop = Desktop("stock", taskbar=False, pointer=False)
+
+    def construct(self):
+        self.wait(1)
+```
+
+The pointer comes only from the `Desktop`: the blank preset hides it and the stock preset draws
+it, and `pointer=True` or `pointer=False` overrides that. It can't change partway through a scene.
+It still moves and clicks when hidden, and Paint's tools still draw their own pointer over the
+canvas. The 0.2.0 `pointer_visible` attribute is gone; see [Scene](#scene).
+
+The desktop is resolved once, when `run` starts, before any guest call, and every revert in that
+run uses the result. Setting `self.desktop` to something else during the run raises `UsageError`
+("X.desktop changed during the run"), so set it before `run`. A second `run` of the same scene
+object resolves again.
+
+#### Warnings
+
+An option written under an off part gets one warning, which names the highest part that is off,
+because that is the one to change. It also says where the off value came from, the `Desktop` or
+the preset. For `Desktop("stock", tray=False, clock=True)` in a scene called `Example`:
+
+```text
+Example.desktop: clock=True has no effect, because tray is off (tray=False). Remove clock=True, or write tray=True.
+```
+
+With a blank preset it ends `because taskbar is off (the "blank" preset)`, as for `buttons=False`
+on `Desktop("blank", buttons=False)`. The option is dead whether it says `True` or `False`, so
+writing it the same as its effective value still warns. A preset on its own does not warn, nor
+does an override that takes effect, such as `Desktop("blank", taskbar=True, buttons=False)`.
+
+An override warning comes from the class whose body sets `desktop`; a subclass that inherits it
+does not warn again.
+
+For a `desktop` set in the class body, it shows at the `class` line. For one set on an instance, it
+shows at `run`.
+
+#### What a colour change and a revert do
+
+The parts are applied after every revert, so `set_state` starts from them too. They are applied
+again after a state file's `display` changes the mode, because `apply_state` runs `prepare_desktop`
+again. A [`Backdrop`](#backdrop) hides the icons again when they were hidden, and the tray too when
+it was.
+The window buttons, Quick Launch and the clock stay hidden through a colour change on their own.
+A wallpaper does not bring any part back. With the pointer off it is hidden on each apply, so twice
+when a state changes the display mode. That is harmless.
+
+#### Errors
+
+A `desktop` that is not a `Desktop` (a preset name such as `"stock"` included), an unknown preset,
+or an option that is not `True` or `False` raises `UsageError` when the class is defined, or at
+`run` for one set on an instance. After a revert, art98 reads back
+what is off, except the pointer, which is not read back, and `DesktopError` lists whatever did
+not take.
+
+#### What was checked
+
+On the real image, at 800x600, each taskbar part (buttons, rebar, clock, tray) was hidden and read
+back with `IsWindowVisible`, after a colour change and after a revert. The buttons, rebar and tray
+stayed hidden when a new window opened (the clock wasn't tried), and the clock stayed hidden after
+65 seconds. A second probe covered Quick Launch alone, settling the
+tray with `WM_SIZE`, and the wallpaper broadcast, which leaves the buttons, clock and tray hidden.
+A third probe covered a display change. A raw `set_display_mode(..., persist=False)` leaves the
+hidden parts hidden and does not move the taskbar. A state file's `display` uses `persist=True`,
+which moves the taskbar to the new bottom edge and shows the tray again; art98 hides it again when
+it applies the parts a second time. At 640x480 and 1024x768 the parts hide and read back the same. 1280x1024 at 16 bit is not offered by the driver. Icons hidden on stock survive a
+colour change, and `hide_pointer` works on stock, checked by screenshot.
+
+The VM tests check each part hidden, the tray after a `Backdrop`, the parts after `set_state`, and
+the parts and the taskbar's place after a state's `display` at 640x480 and 1024x768.
+
+Not yet measured: a window opened after `buttons` is off at other resolutions.
 
 ### Stage
 
-`add(*props)` brings props on stage. For a window this starts the program, finds its window, and
-places it. `remove(*props)` takes them off, which closes a window. `refresh_props()` reads
-positions back, for when something other than the script moved a window.
+`add(*props, id=None)` brings props on stage. For a window this starts the program, finds its
+window, and places it. `id` names one prop, for `prop(id)` and for [`get_state`](#states); it
+can't be given with several props. An id is ASCII letters, digits, `_` and `-` only, because a
+capture uses it as a folder name, and a bad one raises `UsageError`. `prop(id)` returns the prop
+on stage with that id, whether `add(id=)` or a state gave it, or raises `NotFound` listing the
+ids it has. `remove(*props)` takes them off, which for a window does what [`Close`](animations.md#close)
+does. `refresh_props()` reads positions back, for when something other than the script moved a
+window.
+
+#### Tracking
+
+Every visible top-level window must be the desktop's or a prop's, and a prop's window ends only
+through [`Close`](animations.md#close). That way the scene always knows what is on screen, and a
+[captured state](#states) can't miss a window.
+
+`check_tracking()` raises when that doesn't hold. It reads the window list once. `play`, `wait`
+and `wait_until` run it when they return, `get_state` runs it first, and `run` runs it at the
+end. `pause` doesn't, since it doesn't touch the guest. Windows that were on screen when the
+desktop was set up (the baseline) don't count.
+
+- A window nothing added raises `UntrackedWindow`, naming each with its title, class and handle.
+  Add it as a prop (`self.add(Win(hwnd=...))`), or close it.
+- A prop's window that went without `Close` (the X button, a menu's Exit, Alt+F4, a click on a
+  dialog's button) raises `ImplicitClose`, naming the prop. Use `Close(window)`, or
+  `Close(window, via=...)` to show the click.
+- A control from `control()` isn't a prop and isn't checked. A hidden window still exists, and a
+  minimized one is still a window.
+
+`claim(owner, matches, *, hint="")` is for windows a program or action is handling that the scene
+has no prop for: a menu, a tooltip, a prompt. `matches(row)` takes one row of `guest.windows()`
+and says whether it is covered. The checks let a claimed window be until `release()`. Use it as a
+`with` block, which releases at its end, or keep the handle and call `release()` later. Windows
+that are still up at release raise `UntrackedWindow` naming `owner`. A claim still open at the
+end of a run is dropped, and its windows are then errors, with `hint` said.
+
+`RightClick` and `Hover` claim the menu and tooltip they bring up themselves, and
+`Minesweeper.clear` claims the best-time prompt until `sign_scoreboard`. You need `claim` for what
+you open yourself, such as the window a desktop icon opens before you have a prop for it.
 
 ### Desktop space
 
@@ -89,6 +276,12 @@ The modes the Cirrus driver offers are listed under [Display](../setup/image.md#
 1280x720 and 1920x1080 are not offered, so they are not supported. They would need another
 display adapter in the image.
 
+A state's `display` writes the mode to the registry, as the Display control panel does, so the
+taskbar moves to the new bottom edge and `scene.space` gets the work area above it. The next
+revert brings back 800x600 and the old registry value. A raw
+`set_display_mode(..., persist=False)` changes only the screen: Explorer leaves the taskbar where
+the old mode had it, so at 1024x768 it floats mid-screen and at 640x480 it is off the bottom.
+
 ### States
 
 A state file describes the desktop: the display mode, its colour and wallpaper, the windows,
@@ -97,6 +290,23 @@ and where the pointer is.
 likes. It reverts the guest to the snapshot it booted from, opens the state's windows, and then
 checks that the guest matches. Props from before are gone, and adding one again opens a new
 window. `prop(id)` is the prop for a window the last state opened.
+
+`get_state(path)` goes the other way: it writes the desktop as a state file and returns it as
+`load_state` reads it. It reads the props, not the desktop, and runs
+[`check_tracking`](#tracking) first, so an untracked window or an implicit close fails before
+anything is written. Each window prop gives one entry, from the live window: its title as it is
+now, and its normal position and size whatever `show` says. The files it needs (a picture, a
+Notepad's text, the wallpaper) are copied to `<path stem>.files/` beside the file, so the capture
+doesn't depend on where your assets are. It is built aside and moved in only once it loads, so a
+failed capture leaves the earlier one alone. Every window prop needs an id
+(`self.add(prop, id="note")`), and only the programs a state can open can be captured. `Paint`
+and `Minesweeper` raise `UsageError`, "can't be captured yet". `Dialog` and `Screensaver` raise
+`UsageError` too, and say to close them with `Close(...)` before the section ends. A section
+boundary checks the window props before it cuts the clip, so either refusal comes before the
+clip is cut. A capture
+is refused while a claimed window (a menu, a tooltip, a prompt) is up. The wallpaper can't be
+read from the guest, so a capture holds the last one a state of this scene applied. One set by a
+raw guest call is missed. [Sections](#sections) call `get_state` for you.
 
 A relative path is looked for beside the scene's file first, then in the current folder. If it
 is in neither, `MissingFile` names both places. A file path inside a state is relative to the
@@ -122,13 +332,17 @@ Fill in `sha256` with the output of `sha256sum` on the file, for example `sha256
 | `version` | `1`. The only field that must be there. |
 | `display` | `[width, height, depth]`, a mode the guest's driver offers. Depth is 8, 16, 24 or 32. |
 | `desktop` | `fill_colour` as `[r, g, b]` (the plain desktop colour behind the icons and around a centred wallpaper, not the taskbar or selection colour), and `wallpaper` as a BMP (`file` and `sha256`) with a `style` of `"center"` (the default), `"tile"` or `"stretch"`. Each part is optional, and `style` needs a `wallpaper`. The old name `colour` for `fill_colour` is refused. |
-| `windows` | Listed back to front, so the last one is on top. |
-| `id` | The name for `prop(id)`. Each one is used once. |
+| `desktop.icons` | Fake desktop icons, in the order they are added, each with `id`, `label` and `at` (`[x, y]`, the top left of its 32x32 image). `image` is `{"guest": path, "index": n}` for an icon in a guest file, or `{"file": ..., "sha256": ...}` for an `.ico` or 32x32 `.png` the state brings. Labels follow the rules in [DesktopIcon](#desktopicon). An icon's id and a window's id can't be the same. See [DesktopIcon](#desktopicon). |
+| `windows` | In creation order: Windows 98 orders taskbar buttons by creation. |
+| `stack` | Optional: the window `id`s back to front (z-order), the last on top and active. Without it, list order is the z-order too; a capture always writes it. |
+| `id` | The name for `prop(id)`. Each one is used once. ASCII letters, digits, `_` and `-` only. |
 | `app` | `"picture"`, a [`Picture`](#picture), or `"notepad"`, a [`Notepad`](#notepad). |
 | `title` | Default `"Picture"` for a picture. A Notepad takes the Windows 98 title for its file. No double quotes. |
 | `at`, `size` | The top left corner, and the outer size. |
 | `show` | `"normal"` (the default), `"minimized"` or `"maximized"`. |
 | `open` | A BMP to show (or a text file for Notepad): its `file`, and its `sha256` so a changed file is caught. |
+| `text` | Notepad only: a text file, as `open`, whose contents are put in the Edit control once the window is up. A capture uses it for what was typed. |
+| `selection` | Notepad only: `[start, end]`, the character offsets of the selected text or caret, restored after the text. Default `[0, 0]`. |
 | `pointer` | `[x, y]`, placed last. |
 
 Every mistake in the file is listed at once, as a `StateError`, before the desktop is touched. If
@@ -150,13 +364,17 @@ work. The `art98` command prints any of them as one `error:` line.
 - The guest doing something other than expected raises `GuestError` (a `RuntimeError`).
   `StateMismatch` and `DesktopError` are `GuestError`s. `BridgeError` and `RecorderError` are
   `Art98Error`s and `RuntimeError`s.
+- `UntrackedWindow` (a window on screen that no prop owns) and `ImplicitClose` (a prop's window
+  went without `Close`) are `GuestError`s. See [Tracking](#tracking).
+- `SectionNotFound` is a `UsageError`: `--section` named a section the scene doesn't have (it
+  lists the ones it has), or the scene did something before its first `section()` in a solo run.
 - A missing file raises `MissingFile` (a `FileNotFoundError`).
 
 A plain exception from your own code, or a plain one from art98, keeps its traceback.
 
 The wallpaper reaches the guest on a CD in drive D:, not through `put_file`, so a 1.4 MB BMP
 costs under a second (see [Desktop colour and wallpaper](#desktop-colour-and-wallpaper)).
-Icons and the tray are not in a state yet. `Dialog` is not an `app` either: add it in `construct`.
+The tray is not in a state yet. `Dialog` is not an `app` either: add it in `construct`.
 
 A Set with two windows and a 57 KB image took 1.2 to 1.6 s on a quiet host, mostly reverting and
 copying the files again. The revert also winds the guest's clock back to the snapshot's time.
@@ -196,7 +414,11 @@ guest to finish painting, capture.
 ![Frame loop](../diagrams/frame-loop.png)
 
 Two animations can't drive the same thing at once. Two pointer actions in one `play`, or two
-`Keys`, raise `UsageError`. Two `.animate` calls on one window are fine.
+`Keys`, raise `UsageError`. Two `.animate` calls on one window are fine when they drive different
+fields, such as a shift and a resize. Two shifts of one window raise `UsageError`. The same goes for
+a `Hop` and a shift, or a `Teleport` during a hop, on one window in one `play`. Put such motions in
+a `Succession` or in separate `play` calls. The fields each motion drives are listed in
+[Two motions on one window](animations.md#two-motions-on-one-window).
 
 ```python
 from art98.anim import *
@@ -227,16 +449,21 @@ such as a screensaver.
 
 `stop_condition` is a function, tried before each capture. `wait_until` warns if it gives up.
 
+A window the scene starts itself needs a [claim](#tracking) until it becomes a prop with `self.add(Win(hwnd=...))`.
+
 ```python
 from art98.anim import *
 
 
 class WaitForCalculator(Scene):
     def construct(self):
-        self.guest.spawn("calc.exe")
-        self.wait_until(
-            lambda: any(w.class_name == "SciCalc" for w in self.guest.windows())
-        )
+        def is_calc(w):
+            return w.class_name == "SciCalc"
+
+        with self.claim("calc.exe", is_calc):
+            self.guest.spawn("calc.exe")
+            self.wait_until(lambda: any(is_calc(w) for w in self.guest.windows()))
+            self.add(Win(hwnd=self.guest.find_window(class_name="SciCalc").hwnd))
         self.pause(0.5)
 ```
 
@@ -255,9 +482,7 @@ closed.
   `self.cut("intro.mp4")`, the clips are `<stem>-01.mp4`, `intro.mp4`, then `<stem>-03.mp4`.
 - A cut with nothing recorded since the last one makes no empty clip. It returns `None`, and a
   `path` given then names the clip to come.
-- `next_section(name)` is `cut()` with a label. It adds `(name, time)` to `sections`, a list of
-  the sections so far, and returns what `cut()` returns. The name is only a label: clips stay
-  numbered. An empty name raises `UsageError`.
+- `section(name, method)` plays `method` as a named section. See [Sections](#sections).
 - `set_state` doesn't cut. For one clip per state, call `cut()` after it.
 - The screen size can't change inside a clip. If a frame has another size from the one before,
   the recorder raises `RecorderError`. Call `cut()` before the `set_state` that switches the
@@ -287,6 +512,100 @@ class TwoClips(Scene):
 
 `art98 render scene.py -o out.mp4` writes `out-01.mp4` and `out-02.mp4`, 15 frames each, and
 `out.mp4` with all 30.
+
+### Sections
+
+`section(name, method)` is called from `construct`, once per section, each with a method that
+holds that section's code. `name` is a label: ASCII letters, digits, `_` and `-`, and each is used
+once. It cuts before every section after the first, adds `(name, time)` to `sections`, then calls
+`method()`. There is no other code between the calls. `section()` raises `UsageError` if, since the
+last section ended, frames were recorded, props were added, or a visible top-level window was
+opened, closed, moved or resized. A raw guest call that changes a window is refused for the same
+reason as a prop: a solo `--section` run would skip it. Put it in a section method.
+
+A full render also captures the desktop at each of those boundaries, with [`get_state`](#states),
+into `<scene file stem>.<Scene>.sections/` beside the scene's file: `NN-name.state.json`, its
+`NN-name.files/` and a `NN-name.meta.json`. A render that fails leaves the earlier captures alone.
+A scene with sections has to live in a file.
+
+`art98 render FILE --section NAME` then plays that one section alone, from its capture, into one
+clip, `<Scene>-<name>.mp4` unless `-o` says otherwise. It skips `setup` and every section before
+`NAME` without calling them, sets the desktop to the capture, and starts `time` at the captured
+time. The first section runs as a full render does. It never writes captures: render the whole
+scene once first, or it raises `MissingFile`. An unknown name raises `SectionNotFound`.
+
+#### What makes a capture stale
+
+Before it touches the guest, `--section` checks that nothing the capture was built from has
+changed since the full render. If something has, it raises a `UsageError` that names the first
+change, and tells you to render the whole scene again. These make a capture stale:
+
+- the scene's `state` file, and every file it points at (a picture, a Notepad text, the wallpaper)
+- a file passed to `set_state`, and every file that one points at
+- the file of a `Picture(image=)` or a `Notepad(open=)` prop that the scene adds
+- the capture's own `NN-name.state.json`, if someone edited it
+- the code of `setup()`
+- the source of the section methods before this one
+
+A file counts as changed when its bytes change, and as moved or deleted when art98 can't read it
+where it was. A file stays on the list for every later capture, even after its prop is gone, so a
+capture can be called stale for a file that no longer matters. That costs one more full render.
+
+These are not tracked, so changing them leaves a capture fresh:
+
+- files the scene reads with its own `open()`
+- helper code the sections call, including `recipes/helpers` modules
+- class attributes such as `desktop` and `strict_placement`
+- art98's own BigText code (`bigtext.py` and the two stages that build its picture), so a change to
+  it leaves a capture fresh. The arguments you pass to `BigText` in your scene are tracked.
+
+There is no way to declare extra files or code to track. If you change one of these, render the
+whole scene again yourself.
+
+A capture made by an older art98 did not record its files. `--section` refuses it with a
+`UsageError`, and the fix is the same: render the whole scene again.
+
+What a later section needs from before is in the capture, so it finds a window by id:
+
+```python
+from art98.anim import *
+
+
+class Notes(Scene):
+    def construct(self):
+        self.section("write", self.write)
+        self.section("tidy", self.tidy)
+
+    def write(self):
+        pad = Notepad(at=(60, 60), size=(360, 220))
+        self.add(pad, id="pad")
+        self.play(TypeWithCursor(pad, "first draft"))
+
+    def tidy(self):
+        pad = self.prop("pad")
+        self.play(pad.animate.shift(200 * RIGHT))
+        self.play(Close(pad))
+```
+
+Every window made in `setup` or a section needs an id, and only windows a state can open (see
+[States](#states)) can be captured. A capture also stores a hash of the source of `setup`, the
+scene's `state` file and each earlier section method. If one has changed since, a solo run
+refuses with its name: "render the whole scene again". Editing the section being rendered is
+fine.
+
+Known limits:
+
+- A prop kept in `self.<attr>` by an earlier section is missing in a solo run, because that code
+  didn't run. Find it with `prop(id)`.
+- A capture is refused while a claimed window (a menu, a tooltip, a prompt) is up, so finish or
+  dismiss it before the section ends.
+- A solo section that starts after typing into Notepad can differ from the full run in the Edit's
+  horizontal scroll bar. The control keeps the widest line it ever had, which a capture can't
+  restore.
+- Things the guest times for itself (a caret blink) can differ, because the Set winds the guest's
+  clock back.
+- A `--section` solo run starts from a fresh revert, so the taskbar clock can show a different
+  minute from the full run at that point.
 
 ## Box
 
@@ -381,7 +700,7 @@ from art98.anim import *
 
 
 class Spots(Scene):
-    pointer_visible = True
+    desktop = Desktop(pointer=True)
 
     def construct(self):
         pad = Notepad(at=(100, 100), size=(300, 200))
@@ -427,7 +746,7 @@ the redraw Windows 98 leaves stale pixels on the frame.
 | `maximize()`, `minimize()`, `restore()` | Post `WM_SYSCOMMAND`, as its title bar buttons do, and read the new place back. [`Maximize`, `Minimize` and `RestoreWindow`](animations.md#window-state) call these. |
 | `show` | `"normal"`, `"minimized"` or `"maximized"`, as last read. |
 | `min_size()` | The least outer size the window takes, or `None`. A `size` below it raises `UsageError`. Only `Dialog` gives one. |
-| `close()` | Post `WM_CLOSE`, which is what its X button does. |
+| `close()` | Post `WM_CLOSE`, which is what its X button does. A scene ends a window with [`Close`](animations.md#close) instead, which waits for it to go and takes the prop off stage. A window ended by calling `close()` yourself raises `ImplicitClose`. |
 
 `activate` clicks the title bar between two frames, because `SetForegroundWindow` returns 0 when
 the agent calls it. It then puts the pointer back. It raises `GuestError` if another window
@@ -444,7 +763,7 @@ SEVEN, TIMES, SIX, EQUALS = 131, 91, 130, 112  # Calculator's control ids
 
 
 class Calculator(Scene):
-    pointer_visible = True
+    desktop = Desktop(pointer=True)
 
     def construct(self):
         calc = Win(command="calc.exe", class_name="SciCalc", at=(240, 120))
@@ -478,7 +797,7 @@ from art98.anim import *
 
 
 class OutOfShot(Scene):
-    pointer_visible = True
+    desktop = Desktop(pointer=True)
 
     def construct(self):
         pad = Notepad(at=(120, 90), size=(400, 240))
@@ -518,6 +837,60 @@ class OnePicture(Scene):
         self.play(Close(pic))
 ```
 
+## BigText
+
+```text
+BigText(text, *, font_size=8, font_scale=1, bold=False, title=None, at=None)
+```
+
+`BigText` draws Windows' own text at a whole-number scale, in a `Picture` window. Windows draws every
+letter in MS Sans Serif at the size `font_size` asks for. Python then makes each Windows pixel into a
+block of `font_scale` by `font_scale` output pixels, and writes the result as one BMP. Python never
+draws a letter.
+
+BigText is for windows with big text. Image effects are not text: a navy band, a tagline under a
+title, or two sizes in one window belong in an image window.
+
+- `text`: the words. A `\n` or `\r\n` starts a new line. Every other character must be printable
+  Windows-1252. A bare `\r` and any other control character are refused.
+- `font_size`: the point size Windows uses. One of 8, 10, 12, 14, 18 or 24. The default is 8.
+- `font_scale`: a whole number from 1, the number of output pixels per Windows pixel. The default is
+  1. A float, even `6.0`, and `True` are refused.
+- `bold`: `True` draws Windows' bold face. The default is `False`. Python never makes text bold itself.
+- `title`: the window's title. The default is the first line of `text`, and `title=` changes it. Windows
+  clips a long title on the title bar, but the window keeps the whole title.
+- `at`: where the window opens. The default is `(100, 100)`.
+
+There is no `size=` or `padding=`. The window is the picture plus the window's frame. Each line is
+centred on its ink, and each line sits one line height times `font_scale` below the one before. The
+picture has 12 output pixels of padding on every side.
+
+The text is black, and the padding is the grey of the window. Windows shows that grey as 192 at 8 and
+24 bits and as 184 at 16 bits, where it matches the window's own brush. So the picture blends into the
+window at each depth. Measured on the real image.
+
+A picture bigger than the work area is refused with a `UsageError` that gives the size it needs and
+the work area's size. No window opens. Lower `font_scale` or shorten the text.
+
+```python
+from art98.anim import *
+
+
+class BigWords(Scene):
+    def construct(self):
+        big = BigText("art98\nWindows 98", font_size=24, font_scale=3, bold=True, at=(80, 60))
+        self.add(big)
+        self.pause(1)
+```
+
+A saved BigText is an ordinary `picture` entry with the finished BMP inside it, and it loads as a
+`Picture`. `image_size` is the BMP's `(width, height)` in output pixels. The BMP is one 1-bit image,
+so a state loaded at another depth looks the same.
+
+Timing, measured on the real image at 16 bits: one line read from Windows took 0.082 s, and `add` of a
+one-line BigText took 0.398 s. The host's `/proc/pressure/cpu` read `some avg10=0.08` at the time. A
+busier host takes longer.
+
 ## Notepad
 
 `Notepad(title=None, *, open=None, at=None, size=None)`
@@ -535,7 +908,14 @@ In a state, it is `"app": "notepad"`:
  "open": {"file": "../assets/note.txt", "sha256": "<sha256 of the file>"}}
 ```
 
-The file must be plain text. `title` is optional there too.
+The file must be plain text. `title` is optional there too. A Notepad state can also have a
+`text` file, which is put in the Edit control after the window opens. It is how a captured state
+keeps what was typed:
+
+```json
+{"id": "note", "app": "notepad", "at": [320, 180], "size": [320, 200],
+ "text": {"file": "../assets/draft.txt", "sha256": "<sha256 of the file>"}}
+```
 
 ![Typing](../assets/gifs/typing.gif)
 
@@ -613,9 +993,10 @@ Source: [minesweeper_win.py](../../recipes/scenes/gallery/minesweeper_win.py).
 `Screensaver(name="3D Pipes")`
 
 Starts `<name>.scr /s`. Follow it with `self.wait(seconds)`, because a screensaver runs by itself.
-`stop(timeout=5.0)` nudges the pointer, which is how a real one is dismissed, and waits for it to
-exit, then puts the pointer back where it was. It raises `BridgeTimeout` if the screensaver is
-still running after the timeout. It fills the screen, so `at`, `size` and the other layout calls
+End it with `self.play(Close(saver))`. That calls `stop(timeout=5.0)`, which nudges the pointer,
+the way a real one is dismissed, waits for it to exit, then puts the pointer back where it was.
+It raises `BridgeTimeout` if the screensaver is still running after the timeout. A scene doesn't
+call `stop` itself: a screensaver that ends without `Close` raises `ImplicitClose`. It fills the screen, so `at`, `size` and the other layout calls
 do nothing to it.
 
 `NAMES` lists what works: 3D Flower Box, 3D Flying Objects, 3D Maze, 3D Pipes, 3D Text, Blank
@@ -645,7 +1026,7 @@ from art98.anim import *
 
 
 class Colours(Scene):
-    desktop = "blank"
+    desktop = Desktop()
 
     def construct(self):
         self.pause(0.3)
@@ -728,13 +1109,13 @@ from art98.anim import *
 
 
 class Question(Scene):
-    pointer_visible = True
+    desktop = Desktop(pointer=True)
 
     def construct(self):
         box = Dialog("Keep this?", icon="question", buttons="yesno", at=(280, 200))
         self.add(box)
         self.pause(0.5)
-        self.play(Click(box.button("No")))
+        self.play(Close(box, via=box.button("No")))
         pad = Notepad(at=(200, 120), size=(320, 160))
         self.add(pad)
         self.play(TypeWithCursor(pad, f"You pressed {box.answer}."))
@@ -745,12 +1126,77 @@ A cascade, a jittered pair, typed text and a colour change are in the
 [dialog storm](gallery.md#dialog-storm). Not built yet: a helper that adds a cascade, `Dialog` as
 a state `app`, and icons in a state.
 
+## DesktopIcon
+
+`DesktopIcon(label, image, *, at=None)` puts a fake icon on the desktop: a label under an image,
+at a place the scene chooses. Add it with `add` and take it off with `remove`, as with other props.
+Underneath, it is a folder on the guest's desktop with a `desktop.ini` that names the image.
+Explorer lists the folder as an item, with no shortcut arrow. (A `.url` file gets the arrow.)
+
+| Argument | Meaning |
+| --- | --- |
+| `label` | The text under the icon. It is also the name of the folder. |
+| `image` | A key of `SHELL_ICONS`: `"computer"`, `"printer"`, `"mouse"`, `"telephone"`, `"cd"`, `"globe"` or `"flag"`. Or a `(file, index)` pair naming an icon in a guest file, such as `(r"C:\WINDOWS\SYSTEM\shell32.dll", 13)`. Or the path of an `.ico` file or a 32x32 `.png` on your computer. |
+| `at` | `(x, y)`, the top left of the 32x32 image. Without it the icon is at `(0, 0)` until a layout call moves it. |
+
+A provided image is converted on your computer when the prop is made, and copied to the guest. An
+`.ico` gives its 32x32 image; if it has several, the one with the most colours is used. A `.png` must
+be exactly 32x32, in RGB, RGBA or palette colour at 8 bits per channel, and not interlaced. Windows 98
+ignores the alpha channel of a 32-bit icon, so transparency comes from the pixels with an alpha under
+128 (or from the AND mask of an `.ico`).
+
+The box is the 32x32 image. `move_to` centres the picture, and the label hangs below it, so the label's
+size isn't in the box. A move takes effect in the next frame. `animate` and `MoveAlongPath` raise
+`UsageError`, because animated desktop icons are out of scope. `Teleport(icon, to=...)` works, but
+`Teleport(icon, size=...)` raises, since the image stays 32x32. The image must lie on the screen.
+
+A label is checked before anything reaches the guest. It can't be longer than 80 characters, start
+with a space or a dot, use a character that isn't allowed in a file name, or be a DOS device name such
+as `CON`. It can't be all capitals that fit 8.3: Windows 98 shows `PC` as `Pc` and `TEMP` as `Temp`, so
+`UsageError` says to use a longer name or some small letters. A long label is cut to two lines and "...".
+Within one run, a label can't match an item already on the desktop (ignoring case), or a stock icon the
+scene deleted. A label keeps the first image it was given until a revert, so using the same label with
+another image raises `UsageError`.
+
+The stock icons follow the desktop options. On `Desktop("stock")`, and on `Desktop("blank", icons=True)`,
+fake icons sit beside them. On `Desktop("blank")`, the first fake icon deletes the stock icons from the
+desktop, and removing the last fake icon hides the list again. While fake icons are on a blank desktop,
+the stock icons stay away through a colour change, a window opening or closing, and adding or removing
+another fake icon.
+
+Each icon needs an `id` (`add(icon, id="case")`) to be captured by `get_state`. The guest has to list the
+icon in a few seconds, and read back the place it was given. If it doesn't, `GuestError` says which.
+A file that a guest image names must have an icon at that index, or `UsageError` names the file and the
+index.
+
+```python
+from art98.anim import *
+
+
+class DesktopIcons(Scene):
+    desktop = Desktop("blank")
+
+    def construct(self):
+        briefcase = DesktopIcon("My Briefcase", "computer", at=(40, 40))
+        pc = DesktopIcon("This PC", "printer")
+        pc.next_to(briefcase, DOWN, buff=40)
+        old = DesktopIcon("Old Stuff", (r"C:\WINDOWS\SYSTEM\shell32.dll", 13), at=(40, 300))
+        self.add(briefcase, id="case")
+        self.add(pc, id="pc")
+        self.add(old, id="old")
+        self.wait(1)
+        briefcase.shift(RIGHT * 200)  # one frame, at the next frame
+        self.wait(1)
+        self.remove(old)
+        self.wait(1)
+```
+
 ## Rendering
 
 ### Command line
 
 ```text
-art98 render FILE [SCENE] [-o OUTPUT] [--gif GIF] [--work DIR]
+art98 render FILE [SCENE] [-o OUTPUT] [--section NAME] [--gif GIF] [--work DIR]
              [--gif-fps N] [--gif-colors N] [--gif-scale X] [--gif-dither NAME] [--wait S]
 ```
 
@@ -759,6 +1205,7 @@ art98 render FILE [SCENE] [-o OUTPUT] [--gif GIF] [--work DIR]
 | `FILE` | | The Python file. |
 | `SCENE` | | The scene class. Needed if the file has several. |
 | `-o`, `--output` | `<Scene>.mp4` | `.mp4`, or `.gif` for a GIF alone. |
+| `--section` | | Play only this [section](#sections), from the capture an earlier full render made. The output defaults to `<Scene>-<name>.mp4`. |
 | `--gif` | | Write a GIF as well as the video. |
 | `--work` | `[vm] work` | The work folder. See [configuration](../setup/config.md). |
 | `--gif-fps` | 15 | GIF frame rate. |
@@ -769,7 +1216,7 @@ art98 render FILE [SCENE] [-o OUTPUT] [--gif GIF] [--work DIR]
 
 ### Python
 
-`render(scene, output=None, *, session, gif=None, gif_options=None, keep_clips=True)`.
+`render(scene, output=None, *, session, gif=None, gif_options=None, keep_clips=True, section=None)`.
 `output` must end in `.mp4` or `.gif`, and `gif` in `.gif`; anything else raises `UsageError` before
 anything is recorded. `gif_options` is a `GifOptions(fps=15, colors=128, scale=1.0, dither="none")`
 (`from art98.anim import GifOptions`); `None` means its defaults. It replaces the old `gif_fps`,
@@ -777,7 +1224,7 @@ anything is recorded. `gif_options` is a `GifOptions(fps=15, colors=128, scale=1
 
 `scene` is a class or an instance. `session` is required: take one with `art98.attach()`. Render
 never boots or closes it. Returns the path written. `keep_clips` is for scenes that [cut](#clips). A scene that records no frames raises
-`RecorderError`.
+`RecorderError`. `section="name"` plays only that [section](#sections) into one clip.
 
 A render does not copy the image. It plays on the VM that `art98 vm start` runs, from its copy
 under `work/runs/vm-*`. One render runs at a time. See [`ready` snapshot](../glossary.md).

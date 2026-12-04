@@ -5,7 +5,119 @@ All notable changes to art98 are listed here. The format follows
 [semantic versioning](https://semver.org/). Before 0.1.0 the work was logged in
 [build history](docs/archive/build-history.md).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-04
+
+A scene's sections can be rendered alone, and every window a scene sees is now a prop. A scene
+written for 0.2.0 needs edits; see "Changed" and "Removed".
+
+### Added
+
+- `DesktopIcon` puts a fake icon on the desktop, with a Windows image or an `.ico` or 32x32 `.png` you give. A state file's `desktop.icons` holds them, and `get_state` captures them.
+- `art98 render FILE --section NAME` renders one section from the state a full render captured at
+  its boundary, into `<Scene>-<NAME>.mp4`. The captures are in
+  `<scene file stem>.<Scene>.sections/` beside the scene's file, and a stale one is refused. See
+  [Sections](docs/scenes/scene-api.md#sections).
+- `Scene.section(name, method)` plays one named section, and `render(..., section=)` takes the
+  same name.
+- `Scene.get_state(path)` writes the desktop as a state file, from the props. It captures
+  `Picture` and `Notepad` windows, and refuses the other programs for now.
+- A Notepad state can have a `text` file, put in the Edit control once the window is up.
+- A state's `stack` lists windows back to front (z-order) and a Notepad's `selection` restores the
+  caret or selected text; `get_state` writes both.
+- `Scene.add(prop, id=...)` names a prop, and `Scene.prop(id)` finds any prop on stage by id, not
+  only one a state opened. An id is ASCII letters, digits, `_` and `-`.
+- `Scene.check_tracking()`, which runs after every `play`, `wait` and `wait_until` and at the end
+  of a run, and `Scene.claim(owner, matches)` for windows a program is handling that the scene
+  has no prop for. See [Tracking](docs/scenes/scene-api.md#tracking).
+- `Close(window, via=...)` shows the click on the X button or a dialog's button, and ends the
+  program on the release without a mouse button event.
+- `RightClick(target, menu=False)` for a right click that opens no menu, such as a flag in
+  Minesweeper.
+- `UntrackedWindow`, `ImplicitClose` and `SectionNotFound` errors.
+- `Desktop` sets which parts of the desktop show: `icons`, `pointer`, `taskbar`, `buttons`,
+  `quick_launch`, `tray` and `clock`. `Desktop("blank")` and `Desktop("stock")` are its presets,
+  so `Desktop("blank", taskbar=True, buttons=False)` is a black desktop with a taskbar. An option that
+  is off hides the ones under it (`taskbar` over `buttons`, `quick_launch` and `tray`; `tray` over
+  `clock`), and writing one of those gives a warning. The options are applied after every revert
+  and survive a colour change. See [Desktop options](docs/scenes/scene-api.md#desktop-options).
+
+- `BigText`, a scene object that draws Windows' own text at a whole-number scale in a `Picture`
+  window. See [BigText](docs/scenes/scene-api.md#bigtext).
+- `Hop` and `Shake` move a real window each frame. `Hop` rises, hangs, falls and lands in a
+  measured 15-frame curve at 24 fps, with `height` and `bounce`; it takes no `rate_func`.
+  `Shake` jitters a window with seeded per-frame offsets that end at rest, with `amplitude`,
+  `duration`, `axes` and `seed`. See [Window motion](docs/scenes/animations.md#window-motion).
+
+### Changed
+
+- A window now ends only through `Close`. A window that goes any other way (the X button, a menu's
+  Exit, Alt+F4, a click on a dialog's button) raises `ImplicitClose` at the next check. Use
+  `Close(window)`, or `Close(box, via=box.button("Yes"))` in place of `Click(box.button("Yes"))`.
+- A screensaver is ended with `Close(saver)`, not `saver.stop()`.
+- A visible window that is not the desktop's or a prop's now raises `UntrackedWindow` instead of
+  going unnoticed. A menu from `RightClick`, a tooltip from `Hover` and the best-time prompt after
+  `Minesweeper.clear` are claimed for you. A window you open another way needs `self.add(...)`,
+  or a `with self.claim(...)` block.
+- `Scene.remove` on a window does what `Close` does.
+- A section capture now goes stale when any host file it was built from changes, and the error
+  names that file. A capture written by an earlier build has no file records, so it is refused
+  and must be rendered again with a full `art98 render` (breaking). See
+  [Sections](docs/scenes/scene-api.md#sections).
+- A scene's `desktop` must be a `Desktop`. A string is refused where the class is defined, or at
+  `run` for one set on an instance, and the message says what to write. Change
+  `desktop = "stock"` to `desktop = Desktop("stock")`, and `desktop = "blank"` (or nothing) to
+  `desktop = Desktop()`. `Desktop` comes with `from art98.anim import *`.
+- The desktop is resolved once, when `run` starts, and every revert in that run uses the result.
+  Changing `self.desktop` during a run raises `UsageError`: set it before `run`. A second `run`
+  of the same scene resolves again.
+- A `play` now refuses two motions that drive the same field (x, y, width, height) of one window
+  at overlapping times, including inside groups, with `UsageError`. Two `.animate` shifts of one
+  window in one `play` were allowed before and now raise. A shift and a resize still share a
+  play. See [Two motions on one window](docs/scenes/animations.md#two-motions-on-one-window).
+- Code between `section()` calls that opens, closes or moves a window now raises `UsageError`, as
+  frames and props already did. The check compares the guest's visible top-level windows at each
+  section boundary.
+
+### Removed
+
+- `Scene.pointer_visible`. A scene that sets it, on the class (including through a mixin) or on an instance, is refused with
+  a message naming the replacement. The pointer now comes only from the `Desktop`: the blank
+  preset hides it and the stock preset shows it. To update a 0.2.0 scene:
+
+  | 0.2.0 | Now |
+  |---|---|
+  | `desktop = "blank"`, or nothing | `desktop = Desktop()`, or nothing |
+  | `desktop = "stock"` | `desktop = Desktop("stock")` |
+  | blank with `pointer_visible = True` | `desktop = Desktop(pointer=True)` |
+  | stock with `pointer_visible`, either value | `desktop = Desktop("stock")` (it did nothing) |
+
+- `Scene.next_section(name)`. Use `self.section(name, method)`, or `self.cut()` for a clip with no
+  state to start from.
+
+### Fixed
+
+- A state's `display` now moves the taskbar to the new bottom edge, and `scene.space` gets the
+  work area above it. The mode is written to the registry, as the Display control panel does, and
+  the next revert undoes the write. Before, the taskbar stayed at its 800x600 place: mid-screen at
+  1024x768, and off the bottom at 640x480.
+- `set_display_mode` raises `BridgeError` for a mode that takes effect only after a restart
+  (640x480 at 4 bits per pixel), instead of returning as if it had switched.
+- The old-AGENT.EXE warning from `art98 render` and `art98 ping` now compares the guest's
+  AGENT.EXE with `guest/build/agent.exe` by content, instead of comparing dates. It no longer
+  fires after a commit, move or unpack that left the agent unchanged.
+- A Dialog whose text or title isn't a str now gets a UsageError that says so, instead of a
+  TypeError from inside art98.
+
+### Known limits
+
+- In a solo section run, the taskbar clock can show another minute, and a caret can blink at a
+  different point, from the full run.
+- Notepad's horizontal scroll range is not captured, so a solo section can differ in that bar.
+- A prop kept in `self.<attr>` by an earlier section is missing in a solo run. Rebuild it in the
+  section method with `prop(id)`.
+- A wallpaper set by a raw guest call is not captured.
+- Agent frames over 16384 bytes are truncated.
+- Pending calls are not failed when the agent crashes.
 
 ## [0.2.0] - 2026-11-16
 
@@ -186,5 +298,6 @@ runs from a checkout with `uv run`.
 
 See [status](docs/status.md) for the open work.
 
+[0.3.0]: https://github.com/StanLukuvka/98artware/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/StanLukuvka/98artware/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/StanLukuvka/98artware/releases/tag/v0.1.0

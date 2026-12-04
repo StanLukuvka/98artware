@@ -2,7 +2,9 @@
 
 import hashlib
 import json
+import struct
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from art98.anim import UL, Close, Picture, Scene, Teleport
@@ -10,7 +12,7 @@ from art98.anim.setstate import StateMismatch
 from art98.errors import MissingFile
 from art98.guest import guestfiles
 from art98.guest.bridge import CallResult, Window
-from art98.state import StateError
+from art98.state import StateError, load_state
 from test_anim import FakeGuest, FakeVideo, FakeVM
 from test_state import bmp
 
@@ -196,6 +198,23 @@ def test_a_picture_opens_where_it_should_with_its_image_copied_once(guest, folde
     assert scene.first.rect == (40, 50, 340, 250)
 
 
+def test_a_picture_remembers_the_file_and_bytes_it_was_built_from(guest, folder):
+    image = folder / "flower.bmp"
+    picture = Picture(image=image)
+    assert picture.source == (image.resolve(), image.read_bytes())
+    assert picture.source[1] is picture._image_data
+
+
+def test_a_picture_given_checked_bytes_does_not_read_the_file(guest, folder):
+    image = folder / "flower.bmp"
+    data = bmp(4, 3)
+    image.unlink()
+    picture = Picture(image=image, _data=data)
+    assert picture.source == (image.resolve(), data)
+    assert picture.source[1] is data
+    assert picture.image_size == (4, 3)
+
+
 def test_a_bad_picture_fails_before_the_guest_is_asked(folder):
     (folder / "cut.bmp").write_bytes(bmp()[:60])
     with pytest.raises(ValueError, match="cut short"):
@@ -330,6 +349,65 @@ def test_a_bad_state_fails_before_the_desktop_is_reverted(guest, folder):
     assert guest.spawned == []
 
 
+MODES = [(16, 640, 480), (16, 800, 600), (16, 1024, 768)]  # DEVMODE order: depth first
+
+
+class GuestWithModes(GuestWithFiles):
+    """Adds the driver's display modes and a work area that follows the screen."""
+
+    def __init__(self):
+        super().__init__()
+        self.mode_changes = []
+
+    def revert(self):
+        super().revert()
+        self.display = (800, 600, 16)
+
+    def do_EnumDisplaySettingsA(self, device, index, blank):
+        if index >= len(MODES):
+            return CallResult(0, 0, [])
+        blob = bytearray(blank)
+        struct.pack_into("<III", blob, 104, *MODES[index])
+        return CallResult(1, 0, [bytes(blob)])
+
+    def do_ChangeDisplaySettingsA(self, devmode, flags):
+        depth, width, height = struct.unpack_from("<III", devmode, 104)
+        self.mode_changes.append(((width, height, depth), flags))
+        self.display = (width, height, depth)
+        return CallResult(0, 0, [])
+
+    def do_SystemParametersInfoA(self, action, value, out, flags):
+        width, height = self.display[:2]
+        return CallResult(1, 0, [struct.pack("<iiii", 0, 0, width, height - 28)])
+
+
+@pytest.mark.parametrize("mode", [(640, 480, 16), (1024, 768, 16)])
+def test_a_state_display_mode_is_persisted_so_the_taskbar_moves(folder, mode):
+    # Explorer moves the taskbar only for a mode written to the registry
+    # (CDS_UPDATEREGISTRY, flags 1); the next revert undoes the write.
+    guest = GuestWithModes()
+    path = state_file(folder, display=list(mode), pointer=[300, 200])
+
+    class Hold(Scene):
+        state = path
+
+    scene, _ = run(guest, Hold)
+    assert guest.mode_changes == [(mode, 1)]
+    width, height = mode[:2]
+    assert scene.work_area == (0, 0, width, height - 28)
+
+
+def test_a_state_in_the_current_mode_leaves_the_display_alone(folder):
+    guest = GuestWithModes()
+    path = state_file(folder, display=[800, 600, 16])
+
+    class Hold(Scene):
+        state = path
+
+    run(guest, Hold)
+    assert guest.mode_changes == []
+
+
 def test_a_guest_that_does_not_match_says_how(guest, folder):
     from art98.anim.setstate import check_state
     from art98.state import load_state
@@ -391,6 +469,92 @@ def test_check_reports_order_and_a_missing_window(guest, folder):
     assert caught.value.problems == ["windows[0] 'back': the window isn't there"]
 
 
+def test_stacking_expects_the_state_stack_when_one_is_given(guest, folder):
+    from art98.anim.setstate import stacking_problems
+    from art98.state import load_state
+
+    path = state_file(folder, stack=["flower", "back"])
+    state = load_state(path)
+    guest.add_window(1, "Art98View", (0, 0, 10, 10), "Back")
+    guest.add_window(2, "Art98View", (0, 0, 10, 10), "Flower")
+    back, flower = guest.rows[0]
+    props = {"back": back, "flower": flower}
+    found = lambda: {w.hwnd: w for w in guest.windows()}
+    # stack is flower, back (back to front), so the guest should be back, flower.
+    assert stacking_problems(state, props, found()) == []
+    guest.rows[0].reverse()  # the list order is now the wrong z-order
+    assert stacking_problems(state, props, found()) == [
+        (
+            "windows: front to back should be ['back', 'flower'], "
+            "the guest has ['flower', 'back']"
+        )
+    ]
+
+
+def test_stacking_without_a_stack_uses_the_list_order(guest, folder):
+    from art98.anim.setstate import stacking_problems
+    from art98.state import load_state
+
+    state = load_state(state_file(folder))
+    guest.add_window(2, "Art98View", (0, 0, 10, 10), "Flower")
+    guest.add_window(1, "Art98View", (0, 0, 10, 10), "Back")
+    flower, back = guest.rows[0]
+    props = {"back": back, "flower": flower}
+    found = lambda: {w.hwnd: w for w in guest.windows()}
+    assert state.stack is None
+    assert stacking_problems(state, props, found()) == []
+    guest.rows[0].reverse()
+    assert stacking_problems(state, props, found()) == [
+        (
+            "windows: front to back should be ['flower', 'back'], "
+            "the guest has ['back', 'flower']"
+        )
+    ]
+
+
+def test_apply_state_restacks_in_z_order_and_activates_the_front(
+    guest, folder, monkeypatch
+):
+    from art98.anim import setstate
+    from art98.state import load_state
+
+    state = load_state(state_file(folder, stack=["flower", "back"], pointer=None))
+    log, hwnds = [], {"back": 1, "flower": 2}
+
+    def prop(id):
+        hwnd = hwnds[id]
+        return SimpleNamespace(
+            hwnd=hwnd,
+            bring_to_front=lambda: log.append(("front", hwnd)),
+            activate=lambda: log.append(("activate", hwnd)),
+        )
+
+    class App:
+        @staticmethod
+        def from_state(window):
+            return prop(window.id)
+
+    monkeypatch.setattr(setstate, "APPS", {"picture": App})
+    monkeypatch.setattr(
+        setstate, "repaint_window", lambda guest, hwnd: log.append(("repaint", hwnd))
+    )
+    guest.foreground = 3  # neither window, so the front one must be activated
+    props = {}
+    scene = SimpleNamespace(
+        guest=guest,
+        add=lambda prop, id=None: props.__setitem__(id, prop),
+        pointer=None,
+    )
+    setstate.apply_state(scene, state)
+    assert log == [
+        ("front", 2),  # flower then back: stack order, back to front
+        ("front", 1),
+        ("activate", 1),  # "back" is last in the stack, so it is frontmost
+        ("repaint", 2),  # repaint follows the same z-order
+        ("repaint", 1),
+    ]
+
+
 def test_a_missing_image_is_a_missing_file(tmp_path):
     with pytest.raises(MissingFile):
         Picture(image=tmp_path / "flwoer.bmp")
@@ -398,3 +562,14 @@ def test_a_missing_image_is_a_missing_file(tmp_path):
 
 def test_a_picture_without_an_image_has_no_image_size():
     assert Picture().image_size is None
+
+
+def test_a_file_that_changes_after_the_check_is_not_read_again(guest, folder):
+    window = load_state(state_file(folder)).windows[1]
+    checked = window.open.data
+    (folder / "flower.bmp").write_bytes(bmp(9, 9))
+    picture = Picture.from_state(window)
+    assert picture.source[1] == checked
+    assert picture._image_data == checked
+    assert picture.image_size == (4, 3)
+    assert hashlib.sha256(picture.source[1]).hexdigest() == window.open.sha256

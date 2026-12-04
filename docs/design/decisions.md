@@ -28,6 +28,10 @@ move, resize, cover or close a window by itself. There is no render cache, no ca
 video (zoom, crop, joining clips) is fine; drawing over the desktop from Python is not. When an
 effect needs pixels Windows can't make, leave it out and say why in [Not built yet](../scenes/README.md#not-built-yet).
 
+**The pixel rule.** Windows draws every pixel of text. Python may scale Windows' own 1x pixels into
+blocks and place them, as [BigText](../scenes/scene-api.md#bigtext) does, but it never draws a
+letter.
+
 ## 2. Software emulation, and a sync before every frame
 
 **Decision.** QEMU emulates the CPU in software (TCG). KVM is not used. Before each frame is
@@ -198,7 +202,10 @@ container runs goes in `compose.yaml`. Each has one home, listed in
 **Decision.** A scene starts from a **state**: a JSON file that describes a still desktop (the
 display mode, colour and wallpaper, windows back to front, the pointer). Applying it is a Set:
 revert, open the windows off camera, read the desktop back and check it matches. Everything
-after that is **actions**: free Python in `construct`, with no limits and no JSON output.
+after that is **actions**: free Python in `construct`, with no limits. A state can be written by
+hand, or captured: `get_state` writes the desktop as the scene's props have it, in the same
+format and read by the same reader. A full render captures one at each section boundary, so
+`--section` can start from it.
 
 **Why.**
 
@@ -206,19 +213,27 @@ after that is **actions**: free Python in `construct`, with no limits and no JSO
   So the state is only for a still starting point, and the script stays as free as a Manim
   script.
 - **JSON, by hand,** because it is easy to write and read, and it can hold things props can't
-  (a wallpaper, later icons and the tray).
+  (a wallpaper, icons, and the tray once it is built).
 - **Checked whole, before the guest is touched,** so every mistake in a file is listed at once
   and a bad file never leaves a half-made desktop. Unknown fields fail.
 - **Files by path and `sha256`,** so a state can open a finished drawing or a text file and a
-  changed file is caught, without ever saving a scene's result.
+  changed file is caught. A capture copies the files it needs beside it.
 - **Checked after Set,** because Windows decides where a window really lands; a mismatch raises
   `StateMismatch` with each difference.
-- **Rejected:** saving a scene's result as a state, a snapshot per section, and replaying a log
+- **A captured state comes from the props, not from scraping the desktop.** A render is a set of
+  objects and their current states, so `get_state` reads each prop. It can't capture what no
+  prop owns, so that is an error instead: every visible window must be the desktop's or a
+  prop's, and a prop's window ends only through `Close`. Otherwise state is easy to lose without
+  noticing. `check_tracking` checks it after every `play` and `wait`, and at the end of a run.
+- **Rejected:** a snapshot per section, replaying the earlier sections muted, and replaying a log
   of steps. Each would tie the design to the VM and limit what a script can try.
+- **A capture can go stale.** It stores a hash of the source of `setup`, the scene's state file
+  and each earlier section method, and a solo run refuses one that no longer matches.
 
 **What follows.** A script is ordinary Python, so how many states or videos it uses is up to it;
 art98 has no "video" or "project" concept. The programs a state can open are one list, `APPS` in
-`actions/apps.py` (today `picture` and `notepad`).
+`actions/apps.py` (today `picture` and `notepad`). A captured state is limited to those too:
+`get_state` refuses a window it can't write, such as a `Dialog`, `Paint` or `Minesweeper`.
 
 **For new work.** A new state field is read and fully checked in `state.py`, applied in
 `apply_state`, and verified in `check_state`, in that order (see
@@ -238,7 +253,7 @@ honest unit, and Windows' own y-down axis avoids a conversion on every call.
 
 **What follows.** Where the meaning differs, the name differs or the doc says so: `add` starts a
 real program, `wait` records the live guest at host speed, and `pause` holds one still frame. A
-named part of a scene is a **section**, Manim's word, marked with `next_section`.
+named part of a scene is a **section**, Manim's word, played with `section(name, method)`.
 
 **For new work.** Take Manim's name when the behaviour matches, and a new name when it doesn't.
 Every public name in `art98.anim` must be documented in [Scene API](../scenes/scene-api.md) or
@@ -304,18 +319,23 @@ sent, because Windows 98's `LoadImage` can crash in 16-bit code on a cut-short f
 **For new work.** Prefer a stock program. Write a guest program of art98's own only when Windows
 98 has nothing that does the job, and keep it in `guest/` with the agent's toolchain.
 
+[BigText](../scenes/scene-api.md#bigtext) is a `Picture` too. It builds its BMP from Windows' own
+line masks in two stages. Stage 1 (`core/art98/guest/text_mask.py`) reads each line from Windows as a 1-bit
+mask, drawn off screen. Stage 2 (`core/art98/base/bigtext_image.py`) is pure Python: it scales and
+lays out the masks, and writes the BMP. See [decision 20](#20-bigtext-is-a-thin-layer-over-picture).
+
 ## 12. The blank start
 
 **Decision.** By default a scene starts on a black screen with no icons, taskbar, Start menu or
 pointer. It is made in memory after every revert by `desktop.py`, then read back. `desktop =
-"stock"` keeps the normal desktop, and `pointer_visible = True` shows the pointer.
+Desktop("stock")` keeps the normal desktop, and `desktop = Desktop(pointer=True)` shows the pointer.
 
 **Why.** Nothing should be on screen that the scene didn't put there. An audit found nothing that
 pops up on its own after a restore. Making the blank screen at run time means the snapshot stays
 as it is and the next revert undoes it all.
 
 **For new work.** Anything a scene changes about the desktop as a whole is done after the revert
-and checked by reading it back, as `blank()` does. Tests on stand-in guests use the stock desktop
+and checked by reading it back, as `apply_desktop` does. Tests on stand-in guests use the stock desktop
 (`conftest.py`), and `test_desktop.py` covers the blank one. See [Blank start](blank-start.md).
 
 ## 13. One desktop space for every window action
@@ -339,8 +359,8 @@ action. A scene that changes the work area or display mode with raw calls must c
 
 **Decision.** `Recorder` writes frames to video with ffmpeg on the host. A scene reaches it as
 `self.recorder`. `self.cut()` ends one clip and starts the next between two frames, and
-`self.next_section(name)` does the same with a label. The clips are kept beside the output as
-`<stem>-01.mp4` and on, and joined into it.
+`self.section(name, method)` does the same before each section after the first, with a label. The
+clips are kept beside the output as `<stem>-01.mp4` and on, and joined into it.
 
 **Why.** A scene should control its own capture as it runs. Four rules follow:
 
@@ -355,10 +375,11 @@ action. A scene that changes the work area or display mode with raw calls must c
 Every file is written as `.part` and renamed only when the whole render worked, so a failed
 render never leaves a half-written output or clobbers an earlier one.
 
-**What follows.** Re-recording one section on its own (`--section`) is not built; it would sit on
-top of `next_section`.
+**What follows.** Re-recording one section on its own is `--section`: it starts from the state a
+full render captured at that boundary ([decision 7](#7-states-are-static-and-hand-written-actions-are-free-python)),
+and writes one clip.
 
-**For new work.** Build capture features on `cut()` and `next_section`. Keep the recorder on the
+**For new work.** Build capture features on `cut()` and `section`. Keep the recorder on the
 host. See [Recorder](state-and-action.md#recorder) and [Clips](../scenes/scene-api.md#clips).
 
 ## 15. Big files go on a CD, not down the serial line
@@ -404,7 +425,7 @@ that matters. The scene line points at the user's own code. Stale builds caused 
 failures, so they are flagged before a render.
 
 **For new work.** Give a user-facing failure its own exception class with a message that says
-what to do next (for example "run `art98 vm start`"), and make it inherit `Art98Error` (`art98/errors.py`), which `cli.py` catches. A scene author's mistake is a `UsageError` (a `ValueError`; `NotFound` is also a `KeyError`), a guest that did something unexpected is a `GuestError` (a `RuntimeError`), and a missing file is a `MissingFile` (a `FileNotFoundError`). `test_errors.py` fails on an error that doesn't.
+what to do next (for example "run `art98 vm start`"), and make it inherit `Art98Error` (`art98/errors.py`), which `cli.py` catches. A scene author's argument mistake is a plain Python exception when Python rejects the argument at once, on the author's own line. It is a `UsageError` (a `ValueError`; `NotFound` is also a `KeyError`) when a wrong value would fail late, fail somewhere confusing, or not fail at all. A guest that did something unexpected is a `GuestError` (a `RuntimeError`), and a missing file is a `MissingFile` (a `FileNotFoundError`). `test_errors.py` fails on an error that doesn't.
 `test_cli.py` checks the exact stderr.
 
 ## 18. Measure on the real image, keep the probes
@@ -437,6 +458,39 @@ out, and the run copy stayed the same size over 30 renders.
 **For new work.** Prefer one module and one code path. Delete what you replace in the same change,
 and move its callers. Write a `lazy:` comment for a known shortcut, with its limit.
 
+## 20. BigText is a thin layer over `Picture`
+
+**Decision.** [BigText](../scenes/scene-api.md#bigtext) is a `Picture` subclass. It builds one BMP at
+attach and hands it to the ordinary `Picture` path. It has no state app of its own: a saved BigText
+is a `picture` entry with the finished BMP, and it loads as a `Picture`.
+
+**Why.** A `bigtext` state app would store the text, font and scale, and rebuild the picture at load.
+That needs guest reads at every state load, and the rebuilt picture could differ from the one the
+author saw. A plain BMP is what `VIEW.EXE` already shows, so the capture holds exactly what was drawn.
+The BMP is one 1-bit image with a two-entry palette (grey 192 and black). It is the smallest option
+that blends: a 61 by 41 test gave 390 bytes, against 7,598 for a 24-bit BMP. Measured on the real image
+(2026-12-03), a 1-bit palette BMP with grey 192 blends at 8, 16 and 24 bits. At 16 bits the 192 shows as
+the window's brush colour, 184, so the picture still blends. A 1-bit palette with a depth-dependent grey
+did not blend at 16 bits, so the grey is the same at every depth.
+
+**For new work.** A new display-text object builds its image once and passes it to `Picture`. Store
+the finished picture in a state, not the recipe for it. Keep the Windows line-mask read separate from the
+pure Python layout, so the layout can be tested with no guest.
+
+## 21. Fake desktop icons are folders with a `desktop.ini`
+
+A `DesktopIcon` is a folder on the guest's desktop named for its label, with a hidden `desktop.ini`
+that names its image. Explorer lists the folder as an item and draws no shortcut arrow. The probes
+(`experiments/desktop-icons/README.md`, run on the real image) settled it:
+
+- A `.url` file with the same image shows the shortcut arrow. A folder does not.
+- `SHCNE_MKDIR` shows the item at once. `SHCNE_UPDATEDIR` also brings the seven stock icons back on a
+  blank desktop, so art98 never sends it, nor `SHCNE_ASSOCCHANGED`.
+- Explorer keeps the first image a label had, so a label keeps its image until a revert. Art98 gives a
+  new provided image a new guest path, so the icon cache doesn't show the old picture.
+
+A window drawn over the desktop would have to imitate Explorer's look, and a folder does not.
+
 ## Not built, on purpose or not yet
 
 | Idea | Status |
@@ -444,8 +498,8 @@ and move its callers. Write a `lazy:` comment for a known shortcut, with its lim
 | Updaters (`add_updater`), Manim's render cache, a camera | Not built. `wait` and `wait_until` watch the guest instead; zoom or pan would be a post-process |
 | `FadeIn`, `FadeOut` | Not possible honestly: Windows 98 has no window opacity |
 | Holding the desktop after a render so more actions can run without a restore | Designed in [state and action](state-and-action.md#holding), not built. The VM is paused at the last frame, and the next attach reverts |
-| `--section` | Not built; sits on top of `next_section` |
-| Desktop icons and the tray in a state, `Dialog` in a state | Not built |
+| `--section` | Built: see [decision 7](#7-states-are-static-and-hand-written-actions-are-free-python) |
+| The tray in a state, `Dialog`, `Paint` and `Minesweeper` in a state or a capture | Not built |
 | Audio | Deferred |
 | Programs outside base Windows 98 SE, a plugin system | Out of scope |
 | Animated desktop icons, widescreen output | Out of scope for now |

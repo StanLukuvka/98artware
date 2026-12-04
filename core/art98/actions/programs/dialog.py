@@ -10,7 +10,12 @@ from ...guest import guestfiles, win32
 from ...guest.bridge import wait_for
 from ...guest.win32 import (
     BM_CLICK,
+    CLOSE_POLL,
+    CLOSE_TIMEOUT,
     DIALOG_CLASS,
+    NO_ICON,
+    NOT_ICON_FILE,
+    SHELL_ICONS,
     SS_ICON,
     SS_TYPEMASK,
     STM_SETICON,
@@ -20,13 +25,8 @@ from ..window.win import Win
 
 BUTTON_W, BUTTON_H, BUTTON_GAP, BOTTOM_MARGIN = 75, 23, 6, 11
 TEXT_X, RIGHT_MARGIN, LINE_H = 62, 16, 15
-NO_ICON, NOT_ICON_FILE = (
-    0,
-    1,
-)  # ExtractIconA's answers for "no icon" and "not an icon file"
 DISABLED = 0  # EnableWindow's bEnable, to grey a button
 REPAINT = 1  # MoveWindow's bRepaint
-CLOSE_TIMEOUT, CLOSE_POLL = 5.0, 0.05  # seconds for a box to go once it is told to
 
 
 class Dialog(Win):
@@ -42,6 +42,7 @@ class Dialog(Win):
     """
 
     window_class = DIALOG_CLASS
+    closes_before_capture = True
     ICONS: ClassVar[dict[str | None, int]] = {
         None: 0,
         "error": 0x10,
@@ -49,16 +50,7 @@ class Dialog(Win):
         "warning": 0x30,
         "info": 0x40,
     }
-    # Each one seen in a real box (experiments/dialog-storm/README-p1.md, dev branch).
-    CUSTOM_ICONS: ClassVar[dict[str, tuple[str, int]]] = {
-        "computer": (r"C:\WINDOWS\SYSTEM\shell32.dll", 15),
-        "printer": (r"C:\WINDOWS\SYSTEM\shell32.dll", 16),
-        "mouse": (r"C:\WINDOWS\SYSTEM\main.cpl", 0),
-        "telephone": (r"C:\WINDOWS\SYSTEM\modem.cpl", 0),
-        "cd": (r"C:\WINDOWS\SYSTEM\shell32.dll", 11),
-        "globe": (r"C:\WINDOWS\SYSTEM\shell32.dll", 13),
-        "flag": (r"C:\WINDOWS\SYSTEM\user.exe", 0),
-    }
+    CUSTOM_ICONS: ClassVar[dict[str, tuple[str, int]]] = SHELL_ICONS
     BUTTONS: ClassVar[dict[str, int]] = {
         "ok": 0,
         "okcancel": 1,
@@ -124,6 +116,10 @@ class Dialog(Win):
 
     @staticmethod
     def _check_text(label: str, value: str) -> None:
+        if not isinstance(value, str):
+            raise UsageError(
+                f"the box's {label} must be a str, not {type(value).__name__}"
+            )
         if bad := guestfiles.not_cp1252(value):
             raise UsageError(
                 f"the box's {label} has {bad!r}, which Windows 1252 can't hold:"
@@ -277,19 +273,22 @@ class Dialog(Win):
             raise UsageError("Dialog is not on stage: add it to the scene first")
         return self.guest
 
-    def remove(self) -> None:
+    def remove(self, button: Win | None = None) -> None:
         """Close the box, then destroy its custom icon once the box has gone.
 
-        A box with no Cancel button ignores WM_CLOSE, so its No or Abort
-        button is pressed instead (see `DECLINE`).
+        With `button`, that button is pressed, so the box returns its answer.
+        Otherwise a box with no Cancel button ignores WM_CLOSE, so its No or
+        Abort button is pressed instead (see `DECLINE`).
         """
         user32 = self.guest.user32
         if self.hwnd is not None and user32.IsWindow(self.hwnd).value:
-            if self._button_set in self.DECLINE:
-                button = user32.GetDlgItem(
+            if button is not None:
+                user32.SendMessageA(button.hwnd, BM_CLICK, 0, 0)
+            elif self._button_set in self.DECLINE:
+                decline = user32.GetDlgItem(
                     self.hwnd, self.DECLINE[self._button_set]
                 ).value
-                user32.SendMessageA(button, BM_CLICK, 0, 0)
+                user32.SendMessageA(decline, BM_CLICK, 0, 0)
             else:
                 self.close()
             gone = wait_for(

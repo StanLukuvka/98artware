@@ -5,6 +5,7 @@ screen pixels with y running down, because that is what Win32 speaks.
 """
 
 from ..actions.backdrop import Backdrop
+from ..actions.desktop_icon import DesktopIcon
 from ..actions.keyboard import Keys, TypeKeys, TypeWithCursor, UntypeWithCursor
 from ..actions.pointer import (
     Click,
@@ -17,6 +18,7 @@ from ..actions.pointer import (
     Stroke,
 )
 from ..actions.programs import (
+    BigText,
     Dialog,
     Minesweeper,
     Notepad,
@@ -26,10 +28,12 @@ from ..actions.programs import (
 )
 from ..actions.window import (
     Close,
+    Hop,
     Maximize,
     Menu,
     Minimize,
     RestoreWindow,
+    Shake,
     Teleport,
     Win,
 )
@@ -54,6 +58,7 @@ from ..base.rate_functions import (
 )
 from ..base.units import lerp
 from ..base.vectors import DL, DOWN, DR, LEFT, ORIGIN, RIGHT, UL, UP, UR, Vec
+from ..desktop import Desktop
 from ..output.gif import GifOptions
 from .renderer import render
 from .scene import Scene
@@ -72,14 +77,18 @@ __all__ = [
     "Animation",
     "AnimationGroup",
     "Backdrop",
+    "BigText",
     "Box",
     "Click",
     "Close",
+    "Desktop",
+    "DesktopIcon",
     "Dialog",
     "DoubleClick",
     "Drag",
     "GifOptions",
     "Glide",
+    "Hop",
     "Hover",
     "Instant",
     "Keys",
@@ -98,6 +107,7 @@ __all__ = [
     "RightClick",
     "Scene",
     "Screensaver",
+    "Shake",
     "Spot",
     "Stroke",
     "Succession",

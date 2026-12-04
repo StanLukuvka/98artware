@@ -3,9 +3,13 @@
 import hashlib
 import json
 import struct
+import tempfile
+from pathlib import Path
 
 import pytest
-from art98.state import StateError, load_state
+from art98.state import StateError, dump_state, load_state
+from hypothesis import given
+from hypothesis import strategies as st
 
 
 def bmp(width=4, height=3):
@@ -118,13 +122,13 @@ def test_unknown_and_later_fields_fail(folder):
         folder,
         {
             "version": 1,
-            "desktop": {"icons": []},
+            "desktop": {"tray": 1},
             "colour": 1,
             "windows": [flower(folder, focus=True, rect=[0, 0, 1, 1])],
         },
     )
     assert "colour: unknown field" in found
-    assert any(p.startswith("desktop.icons: not supported yet") for p in found)
+    assert any(p.startswith("desktop.tray: not supported yet") for p in found)
     assert any(p.startswith("windows[0].focus: not supported yet") for p in found)
     assert "windows[0].rect: unknown field" in found
 
@@ -193,6 +197,59 @@ def test_a_missing_or_broken_image_is_caught(folder):
         },
     )
     assert len(found) == 1 and "is cut short" in found[0]
+
+
+def note(folder, data=b"hello\n", **changes):
+    (folder / "assets" / "note.txt").write_bytes(data)
+    window = {
+        "id": "note",
+        "app": "notepad",
+        "title": "Note",
+        "at": [10, 10],
+        "size": [300, 200],
+        "text": {
+            "file": "assets/note.txt",
+            "sha256": hashlib.sha256(data).hexdigest(),
+        },
+    }
+    window.update(changes)
+    return window
+
+
+def test_a_notepad_text_file_loads(folder):
+    state = load_state(write(folder, {"version": 1, "windows": [note(folder)]}))
+    assert state.windows[0].text.data == b"hello\n"
+
+
+def test_a_picture_window_with_text_fails(folder):
+    window = flower(folder, text=note(folder)["text"])
+    found = problems(folder, {"version": 1, "windows": [window]})
+    assert found == ["windows[0].text: picture windows can't have text"]
+
+
+def test_a_text_file_check_text_rejects_fails_at_text(folder):
+    window = note(folder, data=b"a\0b")
+    found = problems(folder, {"version": 1, "windows": [window]})
+    assert len(found) == 1 and found[0].startswith("windows[0].text: ")
+    assert "NUL" in found[0]
+
+
+def test_dump_state_writes_the_same_bytes_twice_and_loads(folder):
+    shuffled = {
+        "pointer": [5, 5],
+        "windows": [dict(reversed(note(folder).items()))],
+        "desktop": {"style": "tile", "wallpaper": flower(folder)["open"]},
+        "version": 1,
+    }
+    (folder / "assets" / "flower.bmp").write_bytes(bmp())
+    path = folder / "out.json"
+    state = dump_state(shuffled, path)
+    first = path.read_bytes()
+    dump_state(shuffled, path)
+    assert path.read_bytes() == first and first.endswith(b"}\n")
+    assert state.windows[0].text.data == b"hello\n"
+    assert list(json.loads(first)) == ["version", "desktop", "windows", "pointer"]
+    assert list(json.loads(first)["windows"][0])[:3] == ["id", "app", "title"]
 
 
 def test_files_that_are_not_states(folder):
@@ -327,3 +384,242 @@ def test_a_state_file_is_read_as_utf8(folder):
         )
     )
     assert load_state(path).windows[0].title == "Café"
+
+
+def test_a_window_id_must_be_letters_digits_underscore_or_dash(folder):
+    from art98.state import id_problem
+
+    assert id_problem("note_1-b") is None
+    for bad in ("", None, 3, "../x", "a/b", "a b", "é"):
+        assert id_problem(bad)
+    path = folder / "s.json"
+    path.write_text(
+        json.dumps({"version": 1, "windows": [{"id": "../x", "app": "notepad"}]})
+    )
+    with pytest.raises(StateError) as caught:
+        load_state(path)
+    assert any(p.startswith("windows[0].id:") for p in caught.value.problems)
+
+
+def test_a_loaded_state_carries_the_sha256_of_its_bytes(folder):
+    path = write(folder, {"version": 1, "windows": [flower(folder)]})
+    state = load_state(path)
+    assert state.sha256 == hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def test_a_state_lists_its_files_wallpaper_then_windows_open_before_text(folder):
+    (folder / "assets" / "wall.bmp").write_bytes(bmp(8, 8))
+    (folder / "assets" / "note.txt").write_bytes(b"hello")
+    (folder / "assets" / "other.txt").write_bytes(b"other")
+
+    def ref(name):
+        data = (folder / "assets" / name).read_bytes()
+        return {"file": f"assets/{name}", "sha256": hashlib.sha256(data).hexdigest()}
+
+    note = {
+        "id": "note",
+        "app": "notepad",
+        "at": [100, 80],
+        "size": [320, 200],
+        "open": ref("note.txt"),
+        "text": ref("other.txt"),
+    }
+    bare = {"id": "bare", "app": "picture", "at": [0, 0], "size": [50, 50]}
+    state = load_state(
+        write(
+            folder,
+            {
+                "version": 1,
+                "desktop": {"wallpaper": ref("wall.bmp")},
+                "windows": [note, bare, flower(folder)],
+            },
+        )
+    )
+    names = [r.path.name for r in state.files()]
+    assert names == ["wall.bmp", "note.txt", "other.txt", "flower.bmp"]
+    assert load_state(write(folder, {"version": 1}, "empty.json")).files() == ()
+
+
+def test_dump_state_returns_a_state_with_its_sha256(folder):
+    path = folder / "dumped.json"
+    state = dump_state({"version": 1, "windows": [flower(folder)]}, path)
+    assert state.sha256 == hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def test_the_state_file_format_and_version_are_unchanged(folder):
+    from art98.state import VERSION
+
+    path = folder / "dumped.json"
+    dump_state({"version": 1, "windows": [flower(folder)]}, path)
+    written = json.loads(path.read_text())
+    assert VERSION == 1
+    assert set(written) == {"version", "windows"}
+    assert "sha256" not in written
+    assert set(written["windows"][0]["open"]) == {"file", "sha256"}
+
+
+@given(
+    wallpaper=st.booleans(),
+    windows=st.lists(
+        st.one_of(
+            st.tuples(st.just("picture"), st.booleans(), st.just(False)),
+            st.tuples(st.just("notepad"), st.booleans(), st.booleans()),
+        ),
+        max_size=5,
+    ),
+)
+def test_files_lists_every_file_once_in_file_order(wallpaper, windows):
+    """**Validates: Requirements 1.2, 1.3, 5.2**"""
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp)
+        count = 0
+
+        def ref(ext, data):
+            nonlocal count
+            count += 1
+            name = f"f{count}.{ext}"
+            (base / name).write_bytes(data)
+            return {"file": name, "sha256": hashlib.sha256(data).hexdigest()}, name
+
+        expected = []
+        value = {"version": 1, "windows": []}
+        if wallpaper:
+            wall, name = ref("bmp", bmp(8, 8))
+            value["desktop"] = {"wallpaper": wall}
+            expected.append(name)
+        for index, (app, opens, texts) in enumerate(windows):
+            window = {"id": f"w{index}", "app": app, "at": [0, 0], "size": [50, 50]}
+            if opens:
+                window["open"], name = (
+                    ref("bmp", bmp()) if app == "picture" else ref("txt", b"open")
+                )
+                expected.append(name)
+            if texts:
+                window["text"], name = ref("txt", b"text")
+                expected.append(name)
+            value["windows"].append(window)
+        state = load_state(write(base, value))
+        assert [r.path.name for r in state.files()] == expected
+
+
+def icon_state(**changes):
+    icon = {
+        "id": "case",
+        "label": "My Briefcase",
+        "at": [40, 40],
+        "image": {"guest": r"C:\WINDOWS\SYSTEM\shell32.dll", "index": 15},
+    }
+    icon.update(changes)
+    return icon
+
+
+def provided_ico(folder, name="case.ico"):
+    from art98.guest.icons import ico_from_pixels
+
+    data = ico_from_pixels([(200, 10, 10, 255)] * 1024)
+    (folder / "assets" / name).write_bytes(data)
+    return {"file": f"assets/{name}", "sha256": hashlib.sha256(data).hexdigest()}
+
+
+def test_a_state_with_both_kinds_of_icon_loads_and_names_the_provided_file(folder):
+    image = provided_ico(folder)
+    state = load_state(
+        write(
+            folder,
+            {
+                "version": 1,
+                "desktop": {
+                    "icons": [
+                        icon_state(),
+                        icon_state(id="pc", label="This PC", at=[40, 120], image=image),
+                    ]
+                },
+            },
+        )
+    )
+    guest_icon, provided = state.desktop.icons
+    assert guest_icon.image == (r"C:\WINDOWS\SYSTEM\shell32.dll", 15)
+    assert provided.at == (40, 120)
+    assert provided.image.path == (folder / "assets" / "case.ico").resolve()
+    assert provided.image in state.files()
+
+
+def test_a_provided_image_that_is_not_an_icon_is_reported_at_its_path(folder):
+    bad = {"file": "assets/flower.bmp", "sha256": hashlib.sha256(bmp()).hexdigest()}
+    [problem] = problems(
+        folder, {"version": 1, "desktop": {"icons": [icon_state(image=bad)]}}
+    )
+    assert problem.startswith("desktop.icons[0].image.file: ")
+    assert "should be an .ico or a 32x32 .png file" in problem
+
+
+def test_every_icon_problem_is_reported_at_once_with_its_path(folder):
+    found = problems(
+        folder,
+        {
+            "version": 1,
+            "desktop": {
+                "icons": [
+                    icon_state(label="PC"),
+                    icon_state(id="bad id", label="Other", at=[1, 2, 3]),
+                    icon_state(
+                        id="two", label="my case", image={"guest": "", "index": -1}
+                    ),
+                    icon_state(id="three", label="My Case", image={"index": 1}),
+                    icon_state(
+                        id="four", image={"guest": "x.dll", "index": 0, "extra": 1}
+                    ),
+                    icon_state(id="five", label="my case"),
+                    icon_state(id="six", label="My Case"),
+                ]
+            },
+        },
+    )
+    assert any(
+        p.startswith("desktop.icons[0].label: 'PC' is all capitals") for p in found
+    )
+    assert any(p.startswith("desktop.icons[1].id: ") for p in found)
+    assert any(p.startswith("desktop.icons[1].at: ") for p in found)
+    assert any(p.startswith("desktop.icons[2].image.guest: ") for p in found)
+    assert any(p.startswith("desktop.icons[2].image.index: ") for p in found)
+    assert "desktop.icons[6].label: 'My Case' is used twice" in found
+    assert "desktop.icons[4].image.extra: unknown field" in found
+
+
+def test_an_icon_id_and_a_window_id_cannot_be_the_same(folder):
+    found = problems(
+        folder,
+        {
+            "version": 1,
+            "desktop": {"icons": [icon_state(id="flower")]},
+            "windows": [flower(folder)],
+        },
+    )
+    assert found == ["windows[0].id: 'flower' is used twice"]
+
+
+def test_a_dump_of_icons_writes_fixed_key_order_and_loads_the_same(folder):
+    value = {
+        "version": 1,
+        "desktop": {
+            "icons": [
+                {
+                    "image": {"index": 15, "guest": r"C:\WINDOWS\SYSTEM\shell32.dll"},
+                    "at": [40, 40],
+                    "label": "My Briefcase",
+                    "id": "case",
+                }
+            ]
+        },
+    }
+    path = folder / "out.json"
+    dumped = dump_state(value, path)
+    text = path.read_text()
+    assert (
+        text.index('"id"')
+        < text.index('"label"')
+        < text.index('"at"')
+        < text.index('"image"')
+    )
+    assert text.index('"guest"') < text.index('"index"')
+    assert dumped.desktop.icons == load_state(path).desktop.icons

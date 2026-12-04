@@ -272,23 +272,35 @@ which disc it is (edition and language, not the key).
 
 There are two kinds.
 
-**Unit tests** need no VM. They run against stand-in guests that answer like Windows would:
+**Unit tests** need no VM. They run against stand-in guests that answer like Windows would. Run
+the quick suite while you work. It skips the VM files and the slow tests, and prints one line
+saying what it left out:
 
 ```bash
-uv run python -m pytest core/tests setup/tests -q --ignore=core/tests/test_stage.py --ignore=core/tests/test_stage_scenes.py --ignore=core/tests/test_qemu.py
+uv run python -m pytest -q
 ```
+
+Run the unit suite before you push. It is what CI runs:
+
+```bash
+uv run python -m pytest --suite=unit -q
+```
+
+`-m <area>` runs one area: `anim`, `actions`, `guest`, `serve`, `output`, `cli`, `setup`, `docs`
+or `meta`. Slow tests carry the `slow` mark and stay out of the quick suite.
 
 **VM tests** drive the real prepared image through the VM service, including real renders.
 Start the VM first with `uv run art98 vm start`. They skip without a prepared image in `work/`
 (or the folder `ART98_TEST_WORK` names), and when the VM service is not running:
 
 ```bash
-uv run python -m pytest core/tests/test_stage.py core/tests/test_stage_scenes.py -q
+uv run python -m pytest --suite=vm -m stage -q
 ```
 
 Two more files need a tool and skip without it. `core/tests/test_qemu.py` runs real QEMU with
 no Windows (boot chain, QMP, snapshots) and needs `qemu-system-i386`, mtools and a built
-`guest/`. `core/tests/test_agent_wine.py` runs the real `agent.exe` under Wine.
+`guest/`. Run it with `uv run python -m pytest --suite=vm -m qemu -q`.
+`core/tests/test_agent_wine.py` runs the real `agent.exe` under Wine.
 
 ### Which tests a change needs
 
@@ -320,8 +332,13 @@ uv run ruff check .
 uv run ruff format --check core setup tools
 ```
 
-and the unit tests, after building `guest/` with mingw so the checks on the guest programs run. CI
-has no VM and no QEMU, so the VM tests skip there. A green CI run does
+and the unit tests, after building `guest/` with mingw so the checks on the guest programs run:
+
+```bash
+uv run python -m pytest --suite=unit -q
+```
+
+CI has no VM and no QEMU; `--suite=unit` leaves the VM files out. A green CI run does
 not show that a change works on Windows 98.
 
 ### If you could not run the VM tests
@@ -344,6 +361,8 @@ VM tests: not run (no prepared image on this machine)
 - A test that needs a tool skips itself when the tool is missing. A VM test is marked `stage`
   and releases the VM when it ends, so a failing test never leaves it locked.
 - A fix comes with a test that fails without it.
+- A new test file needs an entry in `AREAS` in `core/tests/suites.py`. A new test that takes 0.3 s
+  or more goes in `SLOW` in the same file.
 
 ## Code style
 
@@ -380,6 +399,58 @@ Beyond that:
   says it was checked on the real image, or doesn't state it
   ([decision 18](docs/design/decisions.md#18-measure-on-the-real-image-keep-the-probes)).
 - **Test names are sentences**, as under [Writing tests](#writing-tests).
+
+### Variable names
+
+A tracked variable is named `<scope>_<base>`. The base is on the list in
+[docs/design/code-names.md](docs/design/code-names.md), with its meaning. The scope is the
+function, method or class that binds the variable.
+
+The rules:
+
+1. **One idea, one base.** Use the base as listed, and never shorten or reword it. Two values of
+   one idea in the same scope get a word in front of the base: `full_main`, `coarse_main`.
+2. **The scope is the function or class name**, never a description.
+3. **Each scope replaces the last one**, even when the value is unchanged. Never stack scopes.
+4. **Write both in full**, even when words repeat: `apply_desktop_desktop_parts`.
+5. **No clashes** with a function, class, method, module, or a variable in another scope.
+6. **Renaming a function renames its variables** in the same commit.
+7. **Australian English** in new names. Names fixed by outside code keep their spelling.
+8. **A value that crosses a function or class boundary goes on the base list**, with its
+   meaning. A name that is not on the list keeps its plain name.
+9. **A name that starts with its scope's prefix ends in a listed base.** A shortened base, such
+   as `off_children_parts`, is reported.
+
+The scope of each kind of name:
+
+| Where | Example with base `notes` |
+| --- | --- |
+| function `resolve` or `_resolve` | `resolve_notes`, `_resolve_notes` |
+| method `Scene.run` or `Scene._apply` | `scene_run_notes`, `scene__apply_notes` |
+| `Scene.__init__`, or any dunder | `scene_init_notes` |
+| `inner` inside `outer` | `outer_inner_notes` |
+| private attribute of `Scene` | `self._scene_notes` |
+| module constant: base in capitals, no scope; a word may go in front | `NOTES`, `STOCK_NOTES` |
+
+A class's scope is its name in snake_case (`Scene` gives `scene`). A method's scope joins the
+class and the method (`scene_run`). A dunder drops its underscores, and a private method keeps
+its own (`scene__apply`).
+
+Exemptions. These stay bare, and the test does not check them:
+
+- Public functions, classes, methods, public attributes and public names in a class body,
+  dataclass fields included.
+- Loop and comprehension variables, `self`, `cls`, and a `_`-prefixed name that is never read.
+- Test variables.
+- Parameters a caller passes by keyword in a public API. These are listed in the
+  [Exempt table](docs/design/code-names.md#exempt), each with the page that documents it. The
+  test skips only those rows, and every other parameter is checked. The table is empty today.
+
+A value that never leaves its function keeps its name. The test does not read the
+[left-alone list](docs/design/code-names.md#left-alone), which gives the reason for each one.
+
+`core/tests/test_code_names.py` fails on a name that breaks these rules in the modules that
+[code-names.md](docs/design/code-names.md#checked-modules) lists.
 
 ## Docs
 
