@@ -79,8 +79,9 @@ def _token(settings: Settings) -> str | None:
         return None
 
 
-def _read_status(address, token: str, timeout: float = ATTACH_TIMEOUT) -> dict:
+def _read_status(address, token: str, timeout: float | None = None) -> dict:
     """The status channel: after the handshake ONE JSON line, no `ok` before it."""
+    timeout = ATTACH_TIMEOUT if timeout is None else timeout
     where = _where(address)
     sock = None
     try:

@@ -1,7 +1,6 @@
 # Design: test suite runs part by part
 
-Status: owner decisions answered 2026-12-04. The requirements and design still need the owner's
-approval before tasks run. No code is changed by this document.
+Status: approved by the owner on 2026-12-04, with the owner decisions answered. No code is changed by this document.
 
 ## Overview
 

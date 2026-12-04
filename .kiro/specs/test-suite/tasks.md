@@ -1,6 +1,6 @@
 # Tasks: test suite runs part by part
 
-Not approved yet. Tasks run only after the owner approves `requirements.md` and `design.md`.
+Requirements and design approved by the owner on 2026-12-04.
 The owner decisions were answered on 2026-12-04. Under decision 4, Tasks 1 and 2 wait until
 `spec/desktop-options` has merged into `dev`, because its feature branch edits `test_desktop.py` and
 `test_stage.py`. No task touches `requirements.md`, `design.md`,

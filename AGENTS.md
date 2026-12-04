@@ -21,12 +21,21 @@ uv sync
 ```
 
 ```bash
-uv run python -m pytest core/tests setup/tests -q --ignore=core/tests/test_stage.py --ignore=core/tests/test_stage_scenes.py --ignore=core/tests/test_qemu.py
+uv run python -m pytest -q
+```
+
+```bash
+uv run python -m pytest --suite=unit -q
 ```
 
 ```bash
 uv run ruff check . && uv run ruff format --check core setup tools
 ```
+
+The plain run is the quick suite: no VM tests and no slow tests. It prints one line saying what
+it left out. Run `--suite=unit` before you push, because it is what CI runs. `-m <area>` runs one
+area: `anim`, `actions`, `guest`, `serve`, `output`, `cli`, `setup`, `docs` or `meta`. Slow tests
+carry the `slow` mark and stay out of the quick suite.
 
 There are no runtime dependencies; `uv sync` installs the `dev` group (pytest, pycdlib, ruff).
 Tests that need a missing tool or image skip themselves. If you keep a local QEMU build outside
@@ -39,7 +48,14 @@ VM tests drive the real prepared image. `art98 vm start` must be running, and th
 `work/image.json` (or the folder `ART98_TEST_WORK` names):
 
 ```bash
-uv run python -m pytest core/tests/test_stage.py core/tests/test_stage_scenes.py -q
+uv run python -m pytest --suite=vm -m stage -q
+```
+
+`--suite=vm` runs only the VM files (`test_stage.py`, `test_stage_scenes.py`,
+`test_stage_bigtext.py`, `test_qemu.py`). `-m qemu` narrows it to `test_qemu.py`:
+
+```bash
+uv run python -m pytest --suite=vm -m qemu -q
 ```
 
 If `DOCKER_HOST` points at a different engine than the one that runs the VM, unset it for art98
@@ -49,7 +65,7 @@ commands. Doc samples on the real VM: `uv run python tools/check_docs.py`.
 
 | Test files | Needs |
 | --- | --- |
-| `core/tests/test_stage.py`, `test_stage_scenes.py` | A running VM service and the prepared image in `work/` |
+| `core/tests/test_stage.py`, `test_stage_scenes.py`, `test_stage_bigtext.py` | A running VM service and the prepared image in `work/` |
 | `core/tests/test_qemu.py` | `qemu-system-i386` on `PATH` (no Windows) |
 | `core/tests/test_agent_wine.py` | Wine |
 | Everything else in `core/tests` and `setup/tests` | Nothing |
@@ -57,8 +73,8 @@ commands. Doc samples on the real VM: `uv run python tools/check_docs.py`.
 `make -C guest` needs the mingw cross-compiler.
 
 CI (`.github/workflows/tests.yml`) runs the ruff and unit-test commands above on Python 3.11 and
-3.13, with no VM, after `make -C guest` so the guest-program checks run. Its test command does not ignore `test_stage_scenes.py`, which skips without an
-image. Which tests a change needs:
+3.13, with no VM, after `make -C guest` so the guest-program checks run. CI runs `--suite=unit`,
+which leaves out the VM files. Which tests a change needs:
 [CONTRIBUTING.md](CONTRIBUTING.md#which-tests-a-change-needs).
 
 ## Rules
