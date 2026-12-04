@@ -189,8 +189,9 @@ asked, the hop reports it with a `PlacementWarning` when it ends.
 
 The window jitters around its rest place. Every frame takes a new whole-pixel offset, no further
 from rest than `amplitude` guest px on each axis that `axes` names (`"x"`, `"y"` or `"xy"`). The
-last frame is exactly at rest. An offset that would take the window past the work area is cut back
-to fit. The window's size never changes.
+`amplitude` is a whole number of guest px, 1 or more: a float, a string or `True` raises
+`UsageError` when the shake is made. The last frame is exactly at rest. An offset that would take
+the window past the work area is cut back to fit. The window's size never changes.
 
 The window must start inside the work area, or the shake raises `UsageError`. The default
 `rate_func` is `linear`, so the offsets are spread evenly over the run.

@@ -350,8 +350,21 @@ def test_a_shake_declares_the_fields_its_axes_move(scene, guest):
 @pytest.mark.parametrize("amplitude", [0, -2])
 def test_a_shake_refuses_an_amplitude_of_zero_or_less(guest, scene, amplitude):
     pad = notepad(guest, scene)
-    with pytest.raises(UsageError, match="amplitude"):
+    with pytest.raises(UsageError, match="whole number of guest px, 1 or more"):
         Shake(pad, amplitude=amplitude)
+
+
+@pytest.mark.parametrize("amplitude", [2.5, 3.0])
+def test_a_shake_refuses_a_float_amplitude_when_it_is_built(guest, scene, amplitude):
+    pad = notepad(guest, scene)
+    with pytest.raises(UsageError, match="whole number of guest px"):
+        Shake(pad, amplitude=amplitude)
+
+
+def test_a_shake_refuses_a_bool_amplitude_when_it_is_built(guest, scene):
+    pad = notepad(guest, scene)
+    with pytest.raises(UsageError, match="whole number of guest px"):
+        Shake(pad, amplitude=True)
 
 
 @pytest.mark.parametrize("axes", ["z", "yx", ""])

@@ -113,6 +113,8 @@ def fields_clash(
     second_span: tuple[float, float],
     *,
     sequenced: bool,
+    first_fields: frozenset[str] | None = None,
+    second_fields: frozenset[str] | None = None,
 ) -> frozenset[str]:
     """The window fields that `first` and `second` both drive while they overlap.
 
@@ -120,11 +122,16 @@ def fields_clash(
     (start, end) in seconds on one timeline. An instant has start == end. When
     `sequenced` is true (the two are in one Succession), an instant that comes first
     does not clash with the child after it, because that child starts once the
-    instant has acted.
+    instant has acted. `first_fields` and `second_fields` override the fields read
+    from the animations (see `_check_late`).
     """
     if first.target is not second.target:
         return frozenset()
-    shared = (first.fields or frozenset()) & (second.fields or frozenset())
+    if first_fields is None:
+        first_fields = first.fields
+    if second_fields is None:
+        second_fields = second.fields
+    shared = (first_fields or frozenset()) & (second_fields or frozenset())
     if not shared:
         return frozenset()
     (a0, a1), (b0, b1) = first_span, second_span
@@ -199,6 +206,14 @@ def _collect(animations, spans, offset, scale, owner, chain, found) -> None:
             found.append(
                 (animation, (offset + start * scale, offset + end * scale), here)
             )
+
+
+def _fields_in_play(animation, played: dict) -> frozenset | None:
+    """The fields an animation drives in the play now running. An Animate reset by its
+    finish reads the value it learned at its begin, from `played`."""
+    if animation.fields is not None:
+        return animation.fields
+    return played.get(id(animation))
 
 
 def _sequenced(first_chain, second_chain) -> bool:
@@ -277,6 +292,7 @@ class AnimationGroup(Animation):
         """Check an animation whose fields were unknown until its begin, against
         every other animation of the play that is known (see `Scene.play`)."""
         leaves = getattr(self.scene, "_play_leaves", [])
+        played = getattr(self.scene, "_play_fields", {})
         index = next((i for i, item in enumerate(leaves) if item[0] is animation), None)
         if index is None:
             return  # not part of a play: nothing else to check it against
@@ -294,6 +310,8 @@ class AnimationGroup(Animation):
                 second[0],
                 second[1],
                 sequenced=_sequenced(first[2], second[2]),
+                first_fields=_fields_in_play(first[0], played),
+                second_fields=_fields_in_play(second[0], played),
             )
             if shared:
                 raise UsageError(_clash_text(first[0], second[0], shared))
@@ -450,8 +468,17 @@ class Animate(Animation):
             f: getattr(ghost, f) for f in fields if getattr(ghost, f) != self._start[f]
         }
         self.fields = frozenset(self._end)
+        scene._play_fields[id(self)] = self.fields
 
     def interpolate(self, alpha: float) -> None:
         for field, end in self._end.items():
             start = self._start[field]
             setattr(self.target, field, lerp(start, end, alpha))
+
+    def finish(self, scene) -> None:
+        super().finish(scene)
+        self.fields = None  # unknown again until the next begin
+
+    def abort(self, scene) -> None:
+        super().abort(scene)
+        self.fields = None

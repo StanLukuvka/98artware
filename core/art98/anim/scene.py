@@ -238,6 +238,9 @@ class Scene:
         # The animations of the play now running, as `timed_leaves` gives them. Empty
         # outside a play. A group reads it to check an Animate when it begins.
         self._play_leaves: list = []
+        # The fields each Animate learned at its begin in the play now running, by id.
+        # A finished Animate has `fields` reset, so a late check reads its play's value here.
+        self._play_fields: dict[int, frozenset] = {}
 
     # ---- what a scene writes ----
 
@@ -753,6 +756,7 @@ class Scene:
         try:
             with _overrides(animations, run_time, rate_func):
                 self._play_leaves = timed_leaves(animations)
+                self._play_fields = {}
                 for animation in animations:
                     running.append(animation)
                     animation.begin(self)
@@ -787,6 +791,7 @@ class Scene:
             raise
         finally:
             self._play_leaves = []
+            self._play_fields = {}
         self.check_tracking()
 
     def wait(self, duration: float = 1.0, stop_condition=None) -> None:

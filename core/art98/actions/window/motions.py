@@ -122,9 +122,13 @@ class Shake(Animation):
             raise UsageError(
                 f"Shake needs a window, not {type(target).__name__}: use a Win subclass"
             )
-        if amplitude <= 0:
+        if (
+            isinstance(amplitude, bool)
+            or not isinstance(amplitude, int)
+            or amplitude < 1
+        ):
             raise UsageError(
-                f"Shake amplitude {amplitude} must be more than 0 guest px"
+                f"Shake amplitude {amplitude!r} must be a whole number of guest px, 1 or more"
             )
         if axes not in ("x", "y", "xy"):
             raise UsageError(f"Shake axes {axes!r} must be 'x', 'y' or 'xy'")
