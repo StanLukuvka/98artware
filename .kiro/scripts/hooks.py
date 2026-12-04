@@ -22,14 +22,47 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "core" / "tests"))
+# suites.py is standard library only, like this file.
+from suites import AREAS, VM_FILES
+
 PYTEST = ["uv", "run", "-q", "python", "-m", "pytest", "-q"]
-UNIT_TESTS = [
-    *PYTEST, "core/tests", "setup/tests", "-x",
-    "--ignore=core/tests/test_stage.py", "--ignore=core/tests/test_stage_scenes.py",
-    "--ignore=core/tests/test_qemu.py",
-]  # fmt: skip
+UNIT_TESTS = [*PYTEST, "core/tests", "setup/tests", "-x"]
 DOCS_TEST = [*PYTEST, "core/tests/test_anim_docs.py"]
 WORK = re.compile(r"work(-[^/]*)?/")
+
+# Paths are repo-relative and use "/". Checked in order; the first match wins. ALL means the
+# change can affect every area, so the whole quick suite runs. A path that matches no rule
+# also runs the whole quick suite (Requirement 3.3).
+ALL = None
+RULES = [
+    # Shared by every area (Requirement 3.2).
+    (
+        re.compile(
+            r"^(conftest\.py|core/tests/(conftest|suites|fakes|vm_helpers|serve_harness)\.py"
+            r"|pyproject\.toml|uv\.lock|core/art98/(__init__|errors)\.py"
+            r"|core/art98/guest/(protocol|bridge|win32)\.py"
+            r"|core/art98/base/(units|space|vectors)\.py)$"
+        ),
+        ALL,
+    ),
+    # Source, by package.
+    (re.compile(r"^core/art98/(anim/|base/animation\.py$)"), ("anim",)),
+    (re.compile(r"^core/art98/actions/"), ("actions", "anim")),
+    (re.compile(r"^core/art98/(desktop|state)\.py$"), ("anim", "actions")),
+    (re.compile(r"^core/art98/container/"), ("serve",)),
+    (re.compile(r"^core/art98/output/"), ("output",)),
+    (re.compile(r"^core/art98/cli\.py$"), ("cli",)),
+    (re.compile(r"^core/art98/guest/"), ("guest",)),
+    (re.compile(r"^setup/(?!tests/)"), ("setup",)),
+    # Non-Python files that tests read (Requirement 3.4).
+    (re.compile(r"^guest/(.*\.[ch]|Makefile)$"), ("guest", "serve")),
+    (re.compile(r"^compose[^/]*\.yaml$"), ("serve", "setup")),
+    (re.compile(r"^docs/design/code-names\.md$"), ("meta",)),
+    (re.compile(r"^(docs|recipes)/"), ("docs", "serve")),
+]
+TEST_FILE = re.compile(r"^(?:core/tests|setup/tests)/(test_\w+)\.py$")
+DOCS_SCENE = re.compile(r"^docs/scenes/.*\.md$")
 
 # Shell commands AGENTS.md forbids, with what to do instead.
 FORBIDDEN = [
@@ -120,6 +153,46 @@ def changed_files() -> list[str]:
     return [p for p in paths if (ROOT / p).is_file()]
 
 
+def areas_for(paths: list[str]) -> set[str] | None:
+    """The areas that the changed paths touch. None means run the whole quick suite."""
+    found: set[str] = set()
+    for path in paths:
+        test = TEST_FILE.match(path)
+        if test and test.group(1) in VM_FILES:
+            continue  # the hook never runs VM tests
+        if test and test.group(1) in AREAS:
+            found.add(AREAS[test.group(1)])
+            continue
+        for pattern, areas in RULES:
+            if pattern.match(path):
+                if areas is ALL:
+                    return None
+                found.update(areas)
+                break
+        else:
+            return None
+    return found
+
+
+def docs_only(paths: list[str]) -> bool:
+    return bool(paths) and all(DOCS_SCENE.match(p) for p in paths)
+
+
+def unit_command(changed: list[str]) -> tuple[list[str], str] | None:
+    """The unit-test command and its label for these changes, or None when no unit run is
+    needed (only VM test files changed)."""
+    areas = areas_for(changed)
+    if areas is None:
+        return UNIT_TESTS, "The quick unit tests (all areas)"
+    if not areas:
+        return None
+    ordered = sorted(areas)
+    return (
+        [*UNIT_TESTS, "-m", " or ".join(ordered)],
+        f"The quick unit tests for {', '.join(ordered)}",
+    )
+
+
 def stop(event: dict) -> None:
     changed = changed_files()
     python = [p for p in changed if re.match(r"(core|setup|tools|recipes)/.*\.py$", p)]
@@ -139,10 +212,14 @@ def stop(event: dict) -> None:
         # The two programs only: mbr.bin needs syslinux, and its source never changes.
         make = ["make", "-C", "guest", "build/agent.exe", "build/view.exe"]
         problems.append(check(make, "make -C guest", 180))
-    if python:
-        problems.append(check(UNIT_TESTS, "The unit tests (no VM)", 600))
-    elif docs:
+    # Files under .kiro/ (specs, steering, hooks) never trigger a check.
+    relevant = [p for p in changed if not p.startswith(".kiro/")]
+    if docs_only(relevant):
         problems.append(check(DOCS_TEST, "The scene docs test", 120))
+    elif relevant:
+        plan = unit_command(relevant)
+        if plan:
+            problems.append(check(plan[0], plan[1], 600))
 
     problems = [p for p in problems if p]
     if problems:

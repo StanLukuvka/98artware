@@ -9,22 +9,34 @@ fileMatchPattern: ["core/tests/**", "setup/tests/**"]
 
 | Test files | Needs |
 | --- | --- |
-| `core/tests/test_stage.py`, `test_stage_scenes.py` | A running VM service (`art98 vm start`) and a prepared image in `work/` |
+| `core/tests/test_stage.py`, `test_stage_scenes.py`, `test_stage_bigtext.py` | A running VM service (`art98 vm start`) and a prepared image in `work/` |
 | `core/tests/test_qemu.py` | `qemu-system-i386` on `PATH` (no Windows) |
 | `core/tests/test_agent_wine.py` | Wine |
 | Everything else in `core/tests` and `setup/tests` | Nothing |
 
-Unit tests, with no VM:
+Quick suite, the fast check while you work. It skips the VM files and the slow tests, and prints
+one line saying what it left out:
 
 ```bash
-uv run python -m pytest core/tests setup/tests -q --ignore=core/tests/test_stage.py --ignore=core/tests/test_stage_scenes.py --ignore=core/tests/test_qemu.py
+uv run python -m pytest -q
 ```
+
+Unit tests, with no VM, as CI runs them:
+
+```bash
+uv run python -m pytest --suite=unit -q
+```
+
+`-m <area>` runs one area: `anim`, `actions`, `guest`, `serve`, `output`, `cli`, `setup`, `docs`
+or `meta`. Slow tests carry the `slow` mark.
 
 VM tests:
 
 ```bash
-uv run python -m pytest core/tests/test_stage.py core/tests/test_stage_scenes.py -q
+uv run python -m pytest --suite=vm -m stage -q
 ```
+
+`-m qemu` runs `test_qemu.py` alone: `uv run python -m pytest --suite=vm -m qemu -q`.
 
 CI has no VM, so a green CI run does not show that a change works on Windows 98.
 
@@ -37,6 +49,8 @@ CI has no VM, so a green CI run does not show that a change works on Windows 98.
 - **Teach a stand-in only what Windows was seen to do** on the real image.
 - **Name a test after the behaviour it checks, as a sentence**:
   `test_a_wrong_hash_says_what_it_should_be`, not `test_hash_2`.
+- A new test file needs an entry in `AREAS` in `core/tests/suites.py`. A new test that takes
+  0.3 s or more goes in `SLOW` in the same file.
 - A test that needs a tool skips itself when the tool is missing.
 - A VM test is marked `stage` and releases the VM when it ends (`with attach()` or the `booted`
   fixture), so a failing test never leaves the VM locked.

@@ -304,7 +304,7 @@ def test_a_silent_listener_is_not_running_after_the_attach_timeout(
         began = time.monotonic()
         with pytest.raises(service.NotRunning), service.attach(settings):
             pass
-        assert time.monotonic() - began < 10
+        assert time.monotonic() - began < 2  # the patched 0.3 s, not the real 3 s
     finally:
         listener.close()
 
