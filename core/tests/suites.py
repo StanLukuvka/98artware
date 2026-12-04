@@ -39,6 +39,7 @@ AREAS = {
     "test_icons": "guest",
     "test_legacy": "cli",
     "test_meta_properties": "anim",
+    "test_motions": "actions",
     "test_notepad": "actions",
     "test_picture": "actions",
     "test_programs": "actions",

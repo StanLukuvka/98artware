@@ -72,7 +72,7 @@ The owner decisions were answered on 2026-12-04. Under decision 4, Tasks 1 and 2
     with `ART98_TEST_WORK` pointed at an empty temporary folder. Say in the report that the owner
     should run `vmtest` once on the real VM.
 
-- [ ] 3. Suites, areas and slow marks
+- [x] 3. Suites, areas and slow marks
   - Requirements: 1.1–1.8, 2.1–2.3, 2.5, 2.6
   - Files: new root `conftest.py`; new `core/tests/suites.py`; `pyproject.toml` (markers only).
   - `suites.py` holds `SUITES`, `VM_FILES`, `AREAS`, `SLOW` and `split()`. The root `conftest.py`
@@ -88,7 +88,7 @@ The owner decisions were answered on 2026-12-04. Under decision 4, Tasks 1 and 2
     - `-m anim` runs only anim tests;
     - `pytest core/tests/test_stage.py` (default suite) runs nothing and says why.
 
-- [ ] 4. `core/tests/test_suites.py`: tables, imports and selection
+- [x] 4. `core/tests/test_suites.py`: tables, imports and selection
   - Requirements: 2.4, 4.4, and checks for 1.1–1.6
   - Requires: 3
   - Files: new `core/tests/test_suites.py`; add it to `AREAS` as `meta`.
@@ -103,7 +103,7 @@ The owner decisions were answered on 2026-12-04. Under decision 4, Tasks 1 and 2
       VM file under `quick`.
   - Done when the tests pass, and each fails when its rule is broken by hand (say how you checked).
 
-- [ ] 5. `ATTACH_TIMEOUT` read at call time
+- [x] 5. `ATTACH_TIMEOUT` read at call time
   - Requirements: 5.1, 5.2, 5.3
   - Requires: nothing. Task 1 edits `test_service.py` later.
   - Files: `core/art98/container/service.py`, `core/tests/test_service.py`.
@@ -112,7 +112,7 @@ The owner decisions were answered on 2026-12-04. Under decision 4, Tasks 1 and 2
   - Done when that test takes under 1 s, `test_service.py` drops from about 4.4 s to about 1.8 s
     (note the CPU pressure), and the test fails if the default argument is put back.
 
-- [ ] 6. Kiro's Stop hook runs the changed areas
+- [x] 6. Kiro's Stop hook runs the changed areas
   - Requirements: 3.1–3.6
   - Requires: 4
   - Files: `.kiro/scripts/hooks.py`; `core/tests/test_suites.py` (add the `areas_for` tests,
@@ -126,7 +126,7 @@ The owner decisions were answered on 2026-12-04. Under decision 4, Tasks 1 and 2
 
     and the docs-only case still runs `DOCS_TEST`.
 
-- [ ] 7. Docs and CI use the suites
+- [x] 7. Docs and CI use the suites
   - Requirements: 6.1, 6.2, 6.3
   - Requires: 5, 6
   - Files: `.github/workflows/tests.yml`, `AGENTS.md`, `CONTRIBUTING.md`,
@@ -138,7 +138,7 @@ The owner decisions were answered on 2026-12-04. Under decision 4, Tasks 1 and 2
   - Done when `grep -rn -- "--ignore=core/tests" AGENTS.md CONTRIBUTING.md .kiro .github` finds
     nothing, and `test_anim_docs.py` passes.
 
-- [ ] 8. Final check
+- [x] 8. Final check
   - Requires: 7
   - Run, and report counts and times with the CPU pressure:
     - `uv run python -m pytest -q` (quick);
