@@ -19,7 +19,7 @@ from ..actions.desktop_icon import DesktopIcon
 from ..actions.pointer import Pointer
 from ..actions.window.commands import Close
 from ..actions.window.win import Win
-from ..base.animation import Animation
+from ..base.animation import Animation, check_field_clashes, timed_leaves
 from ..base.props import Box, Prop
 from ..base.space import STOCK, DesktopSpace
 from ..base.units import frames
@@ -235,6 +235,12 @@ class Scene:
         # The line masks of the render: BigText's stage 1 masks and the LOGFONT. Empty
         # outside `run`: see `run` and `core/art98/guest/text_mask.py`.
         self._line_masks: dict = {}
+        # The animations of the play now running, as `timed_leaves` gives them. Empty
+        # outside a play. A group reads it to check an Animate when it begins.
+        self._play_leaves: list = []
+        # The fields each Animate learned at its begin in the play now running, by id.
+        # A finished Animate has `fields` reset, so a late check reads its play's value here.
+        self._play_fields: dict[int, frozenset] = {}
 
     # ---- what a scene writes ----
 
@@ -744,12 +750,17 @@ class Scene:
         if not animations:
             raise UsageError("play needs at least one animation")
         self._check_claims(animations)
+        for animation in animations:  # refuse before any animation is changed
+            animation.check_overrides(run_time=run_time, rate_func=rate_func)
         running: list[Animation] = []  # begun and not finished
         try:
             with _overrides(animations, run_time, rate_func):
+                self._play_leaves = timed_leaves(animations)
+                self._play_fields = {}
                 for animation in animations:
                     running.append(animation)
                     animation.begin(self)
+                check_field_clashes(self._play_leaves)
                 total = max(animation.run_time for animation in animations)
                 count = max(1, frames(total, self.output_fps))
                 live = live or any(animation.live for animation in animations)
@@ -778,6 +789,9 @@ class Scene:
                 with suppress(Exception):  # the play's own error is the one to show
                     animation.abort(self)
             raise
+        finally:
+            self._play_leaves = []
+            self._play_fields = {}
         self.check_tracking()
 
     def wait(self, duration: float = 1.0, stop_condition=None) -> None:

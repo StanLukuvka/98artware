@@ -488,6 +488,166 @@ def test_two_pointer_animations_in_one_play_are_refused(scene):
         scene.play(Click((1, 1)), Glide((2, 2)))
 
 
+class Drive(Animation):
+    """An animation that only declares the fields it drives, for the clash tests."""
+
+    def __init__(self, target, fields, **kwargs):
+        super().__init__(target, **kwargs)
+        self.fields = frozenset(fields)
+
+
+def test_two_motions_driving_one_field_of_a_window_are_refused_before_frame_one(
+    guest, scene
+):
+    pad = notepad(guest, scene)
+    with pytest.raises(UsageError, match="both drive x of Notepad"):
+        scene.play(Drive(pad, {"x"}), Drive(pad, {"x", "y"}))
+    assert scene.recorder.count == 0
+
+
+def test_the_clash_error_names_the_two_animations_and_what_to_do(guest, scene):
+    pad = notepad(guest, scene)
+    with pytest.raises(UsageError) as caught:
+        scene.play(Drive(pad, {"y"}), Drive(pad, {"x", "y"}))
+    text = str(caught.value)
+    assert "Drive and Drive both drive y of Notepad" in text
+    assert "put them in a Succession, or in separate play calls" in text
+
+
+def test_a_teleport_inside_a_motion_on_the_same_fields_is_refused(guest, scene):
+    pad = notepad(guest, scene)
+    with pytest.raises(UsageError, match="Drive and Teleport both drive x, y"):
+        scene.play(Drive(pad, {"x", "y"}, run_time=1), Teleport(pad, (300, 300)))
+    assert scene.recorder.count == 0
+
+
+def test_two_teleports_of_one_window_at_one_time_are_refused(guest, scene):
+    pad = notepad(guest, scene)
+    with pytest.raises(UsageError, match="both drive x, y"):
+        scene.play(Teleport(pad, (300, 300)), Teleport(pad, (310, 300)))
+
+
+def test_a_teleport_and_a_motion_on_other_fields_share_a_play(guest, scene):
+    pad = notepad(guest, scene)
+    scene.play(
+        Teleport(pad, size=(300, 200)),
+        pad.animate.shift(10 * DOWN)(run_time=0.2),
+    )
+    assert pad.width == 300 and pad.height == 200
+
+
+def test_a_size_change_and_a_place_motion_of_one_window_share_a_play(guest, scene):
+    pad = notepad(guest, scene)
+    scene.play(
+        pad.animate.resize(300, 200)(run_time=0.2),
+        Drive(pad, {"x", "y"}, run_time=0.2),
+    )
+    assert scene.recorder.count == 6
+
+
+def test_a_teleport_before_a_motion_in_a_succession_is_allowed(guest, scene):
+    pad = notepad(guest, scene)
+    scene.play(
+        Succession(Teleport(pad, (300, 300)), Drive(pad, {"x", "y"}, run_time=0.2))
+    )
+    assert scene.recorder.count == 6
+
+
+def test_a_motion_before_a_teleport_in_a_succession_is_allowed(guest, scene):
+    pad = notepad(guest, scene)
+    scene.play(
+        Succession(Drive(pad, {"x", "y"}, run_time=0.2), Teleport(pad, (300, 300)))
+    )
+    assert scene.recorder.count == 6
+
+
+def test_a_teleport_inside_a_hop_in_one_play_is_refused_before_frame_one(guest, scene):
+    pad = notepad(guest, scene)
+    with pytest.raises(UsageError, match="Hop and Teleport both drive x, y of Notepad"):
+        scene.play(Hop(pad), Succession(Wait(0.2), Teleport(pad, (300, 300))))
+    assert scene.recorder.count == 0
+
+
+def test_a_teleport_after_a_hop_ends_in_one_play_is_allowed(guest, scene):
+    pad = notepad(guest, scene)
+    scene.play(Hop(pad), Succession(Wait(0.8), Teleport(pad, (300, 300))))
+    assert scene.recorder.count == 24
+
+
+def test_two_motions_on_different_windows_do_not_clash(guest, scene):
+    pad = notepad(guest, scene)
+    scene.play(Drive(pad, {"x"}), Drive(Box(), {"x"}))
+    assert scene.recorder.count == 30
+
+
+def test_two_shifts_of_one_window_on_one_axis_are_refused(guest, scene):
+    pad = notepad(guest, scene)
+    with pytest.raises(UsageError, match="both drive x of Notepad"):
+        scene.play(pad.animate.shift(10 * RIGHT), pad.animate.shift(20 * RIGHT))
+
+
+def test_a_shift_on_each_axis_of_one_window_share_a_play(guest, scene):
+    pad = notepad(guest, scene)
+    scene.play(pad.animate.shift(10 * RIGHT), pad.animate.shift(10 * DOWN))
+    assert guest.rects[0x10] == (102, 98, 702, 509)
+
+
+def test_an_animate_in_a_group_that_begins_late_is_refused_after_its_first_frames(
+    guest, scene
+):
+    pad = notepad(guest, scene)
+    late = pad.animate.shift(10 * RIGHT)(run_time=0.5)
+    with pytest.raises(UsageError, match="both drive x of Notepad"):
+        scene.play(LaggedStart(Drive(pad, {"x"}, run_time=1), late, lag_ratio=0.5))
+    assert scene.recorder.count == 14
+
+
+def test_a_succession_of_two_motions_on_one_window_with_one_field_is_allowed(
+    guest, scene
+):
+    pad = notepad(guest, scene)
+    scene.play(
+        Succession(
+            Drive(pad, {"x"}, run_time=0.2),
+            Drive(pad, {"x"}, run_time=0.2),
+        )
+    )
+    assert scene.recorder.count == 12
+
+
+def test_an_animate_played_once_with_no_change_is_refused_when_it_clashes_later(
+    guest, scene
+):
+    pad = notepad(guest, scene)
+    still = pad.animate.move_to(
+        pad.point()
+    )  # absolute: a no-op while the window stays put
+    scene.play(still(run_time=0.2))
+    scene.play(Teleport(pad, (300, 300)))
+    before = scene.recorder.count
+    late = still(run_time=0.5)
+    with pytest.raises(UsageError, match="both drive x of Notepad"):
+        scene.play(LaggedStart(Drive(pad, {"x"}, run_time=1), late, lag_ratio=0.5))
+    assert scene.recorder.count - before == 14
+
+
+def test_a_reused_animate_does_not_refuse_a_group_it_does_not_clash_with(guest, scene):
+    pad = notepad(guest, scene)
+    slide = pad.animate.shift(10 * RIGHT)(run_time=0.2)
+    scene.play(slide)
+    LaggedStart(slide, Drive(pad, {"x"}, run_time=1), lag_ratio=0)  # must not raise
+
+
+def test_a_clash_with_an_animate_that_finishes_in_the_same_frame_is_still_refused(
+    guest, scene
+):
+    pad = notepad(guest, scene)
+    first = pad.animate.shift(10 * RIGHT)(run_time=0.29)
+    second = pad.animate.shift(10 * RIGHT)(run_time=0.5)
+    with pytest.raises(UsageError, match="both drive x of Notepad"):
+        scene.play(first, Succession(Wait(0.28), second))
+
+
 def test_play_needs_an_animation(scene):
     with pytest.raises(ValueError):
         scene.play()
