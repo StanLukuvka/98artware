@@ -411,7 +411,11 @@ guest to finish painting, capture.
 ![Frame loop](../diagrams/frame-loop.png)
 
 Two animations can't drive the same thing at once. Two pointer actions in one `play`, or two
-`Keys`, raise `UsageError`. Two `.animate` calls on one window are fine.
+`Keys`, raise `UsageError`. Two `.animate` calls on one window are fine when they drive different
+fields, such as a shift and a resize. Two shifts of one window raise `UsageError`. The same goes for
+a `Hop` and a shift, or a `Teleport` during a hop, on one window in one `play`. Put such motions in
+a `Succession` or in separate `play` calls. The fields each motion drives are listed in
+[Two motions on one window](animations.md#two-motions-on-one-window).
 
 ```python
 from art98.anim import *

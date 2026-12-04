@@ -1,19 +1,20 @@
-# Requirements: shake-jump (three window motion helpers)
+# Requirements: shake-jump (two window motion helpers)
 
 Status: requirements, accepted at the requirements review (2026-12-01) and revised with the
 owner's answers to the design questions (2026-12-02). The design follows in `design.md`.
 
 ## Introduction
 
-Scenes need three motions for a window, taken from the reference video that inspired art98
+Scenes need two motions for a window, taken from the reference video that inspired art98
 (see [docs/design/inspiration.md](../../../docs/design/inspiration.md), which says where this
 motion comes from):
 
 1. **A hop**: the window rises, hangs, falls and lands, with a short bounce on landing. Name:
    `Hop`.
-2. **Random instant moves**: the window jumps to many places, each move in one frame, at times
-   given by the scene or at irregular gaps that repeat for a given seed. Name: `Scatter`.
-3. **A shake**: the window jitters around its place and ends where it started. Name: `Shake`.
+2. **A shake**: the window jitters around its place and ends where it started. Name: `Shake`.
+
+Random jumps were a third helper, `Scatter`, until it was dropped on 2026-12-04 (Owner decision
+25). Random jumps are written with `Teleport` now.
 
 Today a scene can do most of this with code it writes itself. The helpers add a named,
 tested shape, exact frame timing, a seed, and a single animation that composes with `play`,
@@ -125,9 +126,9 @@ them. The loop-based version is the baseline a helper must beat on clarity, not 
 
 ## Requirements
 
-### Requirement 1: What the three helpers share
+### Requirement 1: What the two helpers share
 
-**User story:** As a scene author, I want the three motions to behave the same way as the
+**User story:** As a scene author, I want the two motions to behave the same way as the
 other animations, so that I can use them with `play`, groups and `run_time` without learning
 new rules.
 
@@ -135,9 +136,8 @@ new rules.
 
 1. WHEN a helper is given to `play`, THE helper SHALL be an `Animation` that accepts
    `run_time`, and `play` SHALL override it for that call only, as it does for every other
-   animation. Two helpers refuse the override: `Hop` refuses a `rate_func` (Requirement 2.8),
-   and `Scatter` refuses `run_time` and `rate_func`, because its length comes from its times
-   (Owner decision 22). `Shake` accepts `run_time`.
+   animation. `Hop` refuses a `rate_func` (Requirement 2.8). `Shake` accepts `run_time`.
+   The refusal of `run_time` that `Scatter` had is dropped with `Scatter` (Owner decision 25).
 2. WHEN a helper is built, durations SHALL be in seconds. THE frame count SHALL come from
    `units.frames`, so the same helper at a different `output_fps` keeps its duration and
    changes only its frame count. Example: the default hop is 0.625 s. It takes 15 frames at
@@ -224,50 +224,12 @@ reference, so that the hop reads like the video, and the window ends where it st
     may go partly off the work area by up to its height (Owner answer 8). THE helper SHALL NOT
     refuse such a hop. The docs SHALL say so.
 
-### Requirement 3: Random instant moves (`Scatter`)
+### Requirement 3: Random instant moves (`Scatter`): dropped
 
-**User story:** As a scene author, I want a window to jump to many places, one move per
-frame, at times I choose or at a repeatable random gap, so that the window jumps in time with
-a beat.
-
-#### Acceptance criteria
-
-1. EACH move SHALL take one frame. No frame SHALL show a position between two moves. The move
-   SHALL be done by `Teleport`'s own code path (`Teleport.act`), or by an equivalent single
-   `apply`, so the window is placed once per move.
-2. THE gaps between moves SHALL come from one of two sources. A list of exact times in seconds
-   from the start of the helper is one source. A random gap range `(min, max)` in seconds, drawn
-   with the seed, is the other. When a list is given, the list wins and the range is ignored
-   (Owner decision 7). Each move time is the running sum of the gaps, in seconds. Each move's
-   frame is its time rounded once from the start of the helper, with `units.frames`, so the
-   rounding does not add up over many moves (Owner answer 4). A move at time 0 is on frame 1.
-   The shortest gap a helper accepts is one frame, and the default range is the measured 0.13 s
-   to 1.1 s.
-3. WHEN the random range is used, THE number of moves SHALL come from a `count` argument, which
-   is required then (Owner decision 19). A list of times gives the number of moves itself. A
-   list of times given together with `count` SHALL raise `UsageError` (Owner answer 5).
-4. EACH move SHALL land the window at least 30 guest px from where it was before the move,
-   measured between the centres (Owner decision 8).
-5. EACH move SHALL keep the whole window inside its area. The area is the work area, or a
-   region the scene passes as a rectangle in guest pixels (Owner decision 8). A region that is
-   not inside the work area, or that is smaller than the window, is refused with `UsageError`
-   (Owner decision 20). A move that would leave the area, or that is shorter than 30 px, SHALL be
-   drawn again from the same seed, not clamped to the edge. The moves are drawn from the area
-   of allowed top-left corners. That area must allow 60 px of travel along at least one side,
-   so a move 30 px or more away always exists. A region or work area that does not allow it is
-   refused with `UsageError` (Owner answer 7). The redraw count has a limit, so a valid area
-   always gives a move.
-6. THE window's size SHALL NOT change during the moves (Owner decision 9). `Scatter` takes no
-   size argument.
-7. WHEN the list of times is used, THE helper SHALL raise `UsageError` if the times are not
-   in ascending order, or if two move onto the same frame. A gap shorter than one frame at the
-   scene's rate is refused as Requirement 7.3 says.
-8. THE helper SHALL end with the window where its last move put it. The window does not
-   return to its start (Owner decision 8).
-9. THE helper's `run_time` SHALL be the time of its last move in seconds, unrounded, set when
-   the helper is built, so a group can place it. `play` rounds that time to frames, as it does
-   for any animation (Owner answer 3).
-10. THE helper SHALL NOT move any window that is not its target.
+Dropped on 2026-12-04 (Owner decision 25). `Scatter` added little over a loop of `Teleport`
+calls with pauses, so random jumps are written with `Teleport` (lean first, decision 19 in
+[docs/design/decisions.md](../../../docs/design/decisions.md)). This requirement has no
+acceptance criteria. Its number stays, so the references to Requirements 4 to 8 still hold.
 
 ### Requirement 4: The shake
 
@@ -299,12 +261,12 @@ do not have to find out from a failed render.
 
 #### Acceptance criteria
 
-1. THE three helpers SHALL accept `Win` and its subclasses, including `Dialog` (the reference's
+1. THE two helpers SHALL accept `Win` and its subclasses, including `Dialog` (the reference's
    message boxes), `Picture` and `Notepad` (Owner decision 12).
 2. A plain `Box` that is not a window SHALL be refused, with a `UsageError` that says the
    helper needs a window (Owner decision 12).
 3. A `DesktopIcon` (see `.kiro/specs/desktop-icons/requirements.md`) SHALL NOT be accepted by
-   `Hop`, `Shake` or `Scatter`. Desktop icons are out of scope for all three (Owner decision 13).
+   `Hop` or `Shake`. Desktop icons are out of scope for both (Owner decision 13).
    The desktop-icons spec says an icon moves in one frame only and has no `animate` (its
    Requirement 3.4). Refusing every target that is not a `Win` (Requirement 5.2) covers it.
 4. WHEN a helper is given a window that is minimized or maximized, THE helper SHALL raise
@@ -323,7 +285,7 @@ move and a resize of one window can still share a `play`.
 1. WHEN one `play` contains two animations that drive the same field of one window at
    overlapping times, THE scene SHALL raise `UsageError`, as Requirement 1.8 says. Each motion
    says which of the window's fields it drives:
-   - a place motion (`Hop`, `MoveAlongPath`, `Scatter`, and `Teleport` with `to`) drives x and y;
+   - a place motion (`Hop`, `MoveAlongPath`, and `Teleport` with `to`) drives x and y;
    - a size change (`Teleport` with `size`) drives width and height;
    - `Shake` drives x and y for the axes it moves (`"x"` drives x, `"y"` drives y, `"xy"` both);
    - `Hop` drives x and y, although it writes only y, because a move `Animate` on the same
@@ -365,13 +327,12 @@ real timing, so that a hop looks the same in any video.
 
 #### Acceptance criteria
 
-1. THE hop, the random moves and the shake SHALL keep their durations in seconds at any
+1. THE hop and the shake SHALL keep their durations in seconds at any
    `output_fps`. The number of frames changes with the rate.
 2. THE hop's shape SHALL be sampled at each output frame from a curve in seconds, so the phases
    keep their place in time. At 30 fps the default hop has 19 frames; at 60 fps, 38.
-3. A random-move gap shorter than one frame at the scene's rate SHALL be rejected with a
-   `UsageError` that gives the frame length. At 24 fps one frame is 0.042 s, so the 0.13 s
-   minimum gap is 3 frames; at 60 fps it is 8.
+3. Dropped with Requirement 3 (Owner decision 25). It was the random-move gap check, which
+   gave the frame length in a `UsageError`.
 4. THE docs SHALL say that a `pause` of 2 frames in an old scene is 2 frames at the scene's
    rate, not a fixed time (the `dialog_storm` recipe does this with `FRAME = 1/24`).
 
@@ -385,8 +346,8 @@ other animations are.
 1. Unit tests SHALL run on the stand-in guest in `test_anim.py` (`FakeVM` and `FakeGuest`, as
    AGENTS.md names them) and cover: each helper's frame count at 24, 30 and 60 fps; the hop's
    phase values at 24 fps, including the 4 px fall and the return to rest; the bounce-off
-   option; the hop's `rate_func` refusal; the shake's end place; the random moves' seed
-   repeatability; the minimum move and the redraw rule; the `UsageError` cases in each
+   option; the hop's `rate_func` refusal; the shake's end place, its seed repeatability,
+   and the `UsageError` cases in each
    requirement above; and the overlap check in Requirement 6, including the allowed pair of a
    hop and a resize `Animate` on one window in one `play` (no error, and the window ends with
    its new size and its place at rest), and the instant rule of Requirement 6.5.
@@ -402,7 +363,7 @@ other animations are.
 
 Answers given on 2026-12-01. The old question number is in brackets.
 
-1. [Q1] Names: `Hop`, `Shake`, `Scatter`.
+1. [Q1] Names: `Hop`, `Shake`, and `Scatter`, which was dropped (decision 25).
 2. [Q2] Hop height: default 30 guest px, and it is an option.
 3. [Q3] Landing: the window falls past its rest place by 4 guest px, below it, then settles
    back to rest. The bounce is on by default and can be turned off. The owner also said the
@@ -415,16 +376,16 @@ Answers given on 2026-12-01. The old question number is in brackets.
 5. [Q5] The default hop is 15 frames at 24 fps (rise 6, hang 3, fall 4, land 2), 0.625 s.
 6. [Q6] Each helper takes `seed=`, with a fixed default, so a render is the same every time.
    There is no scene-wide seed.
-7. [Q7] Scatter timing: a list of exact times, or a random gap range. When a list is given,
-   it wins.
-8. [Q8] Scatter lands anywhere on the work area, or inside a region the scene passes. The
-   minimum move is 30 guest px. A move that would leave the area is drawn again from the same
-   seed, not clamped. The window stays where its last move put it.
+7. [Q7] Dropped with Scatter (decision 25). The answer was: a list of exact times, or a random
+   gap range, and when a list is given, it wins.
+8. [Q8] Dropped with Scatter (decision 25). The answer was: it lands anywhere on the work area,
+   or inside a region the scene passes, with a minimum move of 30 guest px. A move that would
+   leave the area is drawn again from the same seed, not clamped.
 9. [Q9] No size changes.
 10. [Q10] Shake defaults: amplitude 3 px, 0.6 s, axes `"xy"`, a new offset every frame.
 11. [Q11] A shake ends exactly at rest.
 12. [Q12] Windows only.
-13. [Q13] Desktop icons are out of scope for all three helpers.
+13. [Q13] Desktop icons are out of scope for both helpers.
 14. [Q14] A hop and a shake on one window in the same `play` are refused. This needs new code
     (Requirement 6). It also covers `Animate`, `MoveAlongPath`, `Teleport` and the new helpers.
 15. [Q15] Separate helpers, played in order, with `Succession` or separate `play` calls.
@@ -432,19 +393,20 @@ Answers given on 2026-12-01. The old question number is in brackets.
 17. [Q17] No delay to imitate the old copy.
 18. **Bounce off.** The fall ends at rest and the landing frames hold the window at rest, so
     the hop still takes 0.625 s.
-19. **Scatter count.** With a random gap range, the number of moves is given by `count`, which
-    is required in that case.
-20. **Scatter region.** A region must lie inside the work area and must be at least as big as
-    the window, or it is refused.
+19. **Scatter count.** Dropped (decision 25). With a random gap range, the number of moves was
+    given by `count`, which was required in that case.
+20. **Scatter region.** Dropped (decision 25). A region had to lie inside the work area and be
+    at least as big as the window, or it was refused.
 21. **Shake clamp.** An offset that would leave the work area is reduced to fit, as the earlier
     draft said. Accepted at the requirements review (2026-12-01).
-22. **Rate function on Shake and Scatter.** Shake accepts `run_time`, which stretches or
-    shrinks it. Scatter takes its length from its timing, so it refuses both `run_time` and
-    `rate_func` overrides. Accepted at the requirements review (2026-12-01).
-23. **Scatter maximum move.** No maximum length is set. The region bounds the moves. The
-    reference's largest move (about 280 video px) is a fact about the reference, not a limit.
+22. **Rate function on Shake.** Shake accepts `run_time`, which stretches or shrinks it. The
+    part about Scatter, which refused both `run_time` and `rate_func`, is dropped (decision 25).
+    Accepted at the requirements review (2026-12-01).
+23. **Scatter maximum move.** Dropped (decision 25). No maximum length was set. The reference's
+    largest move (about 280 video px) was a fact about the reference, not a limit.
 24. **Seed default.** Each helper's `seed` defaults to one named constant, the same for every
     call. The value is chosen in the design.
+25. **Scatter dropped (2026-12-04):** it added little over a loop of Teleport calls; random jumps are written with Teleport.
 
 Corrections to the earlier "What exists today" table, from the owner's review: `Animate`
 does not clamp, so a custom rate function already overshoots. Hop's value is the measured
@@ -455,13 +417,13 @@ design review):
 
 - Hop accuracy: Requirements 2.5 and 2.7 say that the curve is within 1.5 guest px of the
   measured shape, except the dip and the landing, which follow decision 3.
-- Requirement 1.1 and decision 22 agree: `Scatter` refuses `run_time`.
-- `Scatter` keeps its unrounded last time as its `run_time`, and `play` rounds it (Req. 3.9).
-- Each cumulative move time is rounded once from the start (Req. 3.2).
-- `times` with `count` is refused with `UsageError` (Req. 3.3).
+- Dropped (decision 25): Requirement 1.1 and decision 22 had `Scatter` refuse `run_time`.
+- Dropped (decision 25): `Scatter` kept its unrounded last time as `run_time` (Req. 3.9).
+- Dropped (decision 25): each cumulative move time was rounded once from the start (Req. 3.2).
+- Dropped (decision 25): `times` with `count` was refused with `UsageError` (Req. 3.3).
 - A `Teleport` clashes with any motion in the same `play` on a common field, not only on its
   frame (Req. 6.5).
-- The 60 px travel rule is part of Requirement 3.5.
+- Dropped (decision 25): the 60 px travel rule was part of Requirement 3.5.
 - A hop near the top of the work area is not clamped (Req. 2.10).
 - Hop drives x and y in the check (Req. 6.1).
 - New base `SEED` approved by the owner (2026-12-02); `motions` dropped (design section 7).
@@ -474,8 +436,8 @@ design review):
 - Tying the motion to a beat in the output file. The scene author writes the gap times.
 - Visual effects such as blur or scanlines (post-processing, not art98; see the inspiration
   notes, blocks B15 and B16).
-- Changes to `Teleport`'s behaviour. `Scatter` may call its code path, and `Teleport` stays as
-  it is (its only change is the `fields` attribute the check reads).
+- Changes to `Teleport`'s behaviour. `Teleport` stays as it is (its only change is the `fields`
+  attribute the check reads).
 - A new `rate_func` family. The hop uses its own shape.
 - A delay to imitate the old copy in the reference (Owner decision 17).
 - Close, Click and the pointer and keyboard actions in the field check. They keep the claims

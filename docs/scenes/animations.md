@@ -50,7 +50,9 @@ class Rates(Scene):
 works, and calls chain. Default run time 1 s.
 
 The end state is worked out when it begins, on a copy of the prop. Only the fields that change
-are driven, so two `.animate` calls on one window can share a `play`.
+are driven. A shift drives x and y and a resize drives width and height, so a shift and a resize
+of one window can share a `play`. Two shifts of one window cannot. See
+[Two motions on one window](#two-motions-on-one-window).
 
 For a window, each frame is a real move or resize ([`Win`](scene-api.md#win)): the app gets
 `WM_SIZE` and lays itself out again.
@@ -122,6 +124,168 @@ class Orbit(Scene):
         self.play(MoveAlongPath(pad, circle), run_time=3, rate_func=linear)
         self.pause(0.5)
 ```
+
+## Window motion
+
+Two helpers move a window the way the reference video does: `Hop` and `Shake`.
+Each is an animation, so `play`, `AnimationGroup`, `Succession` and `LaggedStart` take them like
+any other. Each one moves a real window with `SetWindowPos`, so Windows draws every frame. Where
+the shapes come from is in [the inspiration notes](../design/inspiration.md).
+
+Durations are in seconds. `Shake` takes a `seed`. The same seed gives the same frames on every
+render.
+
+### Hop
+
+`Hop(target, *, height=30, bounce=True, run_time=0.625)`
+
+The window rises, hangs at the top, falls and lands. Its left edge never moves. The rise is fast
+and slows near the top. The fall starts slowly and speeds up.
+
+At 24 fps, with the default height of 30 guest px, the window's top edge sits at these offsets
+above its rest place (up is positive):
+
+| Frames | Phase | Offset in guest px |
+| --- | --- | --- |
+| 1 to 6 | rise | 14.9, 22.5, 26.4, 28.4, 29.5, 30 |
+| 7 to 9 | hang | 30 |
+| 10 to 13 | fall | 29.8, 27.2, 17.9, -4 |
+| 14, 15 | landing | -2, 0 |
+
+With the bounce on, the fall passes 4 px below rest on frame 13, and the landing brings the
+window back to rest. With `bounce=False` the fall ends at rest on frame 13, and frames 14 and 15
+hold it there. Either way the hop takes 0.625 s.
+
+The shape was measured on a reference video at 24 fps: a message box, with its top edge read
+frame by frame. The video is 44 px higher than rest at the top of the hop, and the values above
+scale that to `height`. The scale from video to guest pixels is an estimate. On the guest, a VM test reads the window's place on each frame (GetWindowRect after the frame is sent), and the top edge follows the curve to within half a pixel.
+
+```python
+from art98.anim import *
+
+
+class Hops(Scene):
+    def construct(self):
+        pad = Notepad(at=(100, 200), size=(300, 200))
+        self.add(pad)
+        self.pause(0.5)
+        self.play(Hop(pad))
+        self.play(Hop(pad, height=60, bounce=False, run_time=1.25))
+        self.pause(0.5)
+```
+
+`run_time` stretches or shrinks all four phases together, so their share of the time stays the
+same. A `rate_func`, given to `Hop` or to `play`, raises `UsageError`: the shape is fixed. A hop
+does not clamp to the work area. Near the top, the window can go partly off the work area, by up
+to its height.
+
+`Hop` takes any window: `Notepad`, `Picture`, `Dialog` and the others. A plain `Box`, a minimized
+window, and a height of 0 or less are refused. If the guest does not put the window where the hop
+asked, the hop reports it with a `PlacementWarning` when it ends.
+
+### Shake
+
+`Shake(target, *, amplitude=3, duration=0.6, axes="xy", seed=98, rate_func=linear)`
+
+The window jitters around its rest place. Every frame takes a new whole-pixel offset, no further
+from rest than `amplitude` guest px on each axis that `axes` names (`"x"`, `"y"` or `"xy"`). The
+`amplitude` is a whole number of guest px, 1 or more: a float, a string or `True` raises
+`UsageError` when the shake is made. The last frame is exactly at rest. An offset that would take
+the window past the work area is cut back to fit. The window's size never changes.
+
+The window must start inside the work area, or the shake raises `UsageError`. The default
+`rate_func` is `linear`, so the offsets are spread evenly over the run.
+
+```python
+from art98.anim import *
+
+
+class Rumble(Scene):
+    def construct(self):
+        pad = Notepad(at=(120, 120), size=(320, 220))
+        self.add(pad)
+        self.pause(0.4)
+        self.play(Shake(pad, amplitude=4, duration=0.8, seed=7))
+        self.play(Shake(pad, axes="x", run_time=0.4))
+        self.pause(0.4)
+```
+
+### Random jumps
+
+There is no separate helper for random jumps. Write them with `Teleport`, a seeded
+`random.Random`, and `pause` between the jumps. Keep every position inside `self.work_area`, so
+the window stays on the desktop.
+
+```python
+import random
+
+from art98.anim import *
+
+
+class RandomJumps(Scene):
+    def construct(self):
+        pad = Notepad(at=(100, 100), size=(260, 180))
+        self.add(pad)
+        rng = random.Random(98)
+        left, top, right, bottom = self.work_area
+        self.pause(0.4)
+        for _ in range(6):
+            x = rng.randint(left, right - 260)
+            y = rng.randint(top, bottom - 180)
+            self.play(Teleport(pad, (x, y), aligned_edge=UL))
+            self.pause(rng.uniform(0.2, 0.6))
+        self.pause(0.4)
+```
+
+### Two motions on one window
+
+A `play` refuses two motions that drive the same field of one window at overlapping times. The
+check reads every animation of the `play`, including those inside groups. Each motion drives these
+fields:
+
+| Motion | Fields |
+| --- | --- |
+| `Hop` | x and y. It writes only y, so a move of the same window is still caught. |
+| `Shake` | x and y, or only the one `axes` names |
+| `MoveAlongPath` | x and y |
+| `Teleport(to=...)` | x and y |
+| `Teleport(size=...)` | width and height |
+| `.animate` | Only the fields that change. A shift drives x and y, a resize drives width and height. |
+
+Cases, all on one window:
+
+- A hop and a resize in one `play`: allowed.
+- A shake on `axes="x"` and a shift of y in one `play`: allowed.
+- A hop and a shift in one `play`: refused.
+- A hop and a shake in one `play`: refused.
+- A hop, then a shake, in one `Succession`: allowed, because the shake starts when the hop ends.
+- A `Teleport` during a hop, in one `play`: refused. A `Teleport` at or after the moment the hop
+  ends: allowed.
+
+The error names the window, the field and the two animations. To fix it, put the motions in a
+`Succession`, or in separate `play` calls:
+
+```python
+from art98.anim import *
+
+
+class Relay(Scene):
+    def construct(self):
+        pad = Notepad(at=(100, 100), size=(300, 200))
+        self.add(pad)
+        self.play(Hop(pad), pad.animate.resize(360, 240))
+        self.play(Succession(Hop(pad, height=20), Shake(pad, amplitude=2, duration=0.4)))
+        self.pause(0.4)
+```
+
+### Frame rate
+
+Durations are in seconds. A motion's frame count comes from the scene's `output_fps`, which is 30
+by default. The hop keeps its 0.625 s: it takes 15 frames at 24 fps, 19 at 30 fps and 38 at 60 fps.
+
+`pause` works the same way. `self.pause(0.5)` is 0.5 s at any rate. To hold for a number of
+frames, divide by the rate: `self.pause(2 / self.output_fps)` holds 2 frames at any rate. A
+`pause(2 / 24)` in a 30 fps scene holds 2.5 frames, which rounds to 3.
 
 ## Combining
 

@@ -43,6 +43,10 @@ written for 0.2.0 needs edits; see "Changed" and "Removed".
 
 - `BigText`, a scene object that draws Windows' own text at a whole-number scale in a `Picture`
   window. See [BigText](docs/scenes/scene-api.md#bigtext).
+- `Hop` and `Shake` move a real window each frame. `Hop` rises, hangs, falls and lands in a
+  measured 15-frame curve at 24 fps, with `height` and `bounce`; it takes no `rate_func`.
+  `Shake` jitters a window with seeded per-frame offsets that end at rest, with `amplitude`,
+  `duration`, `axes` and `seed`. See [Window motion](docs/scenes/animations.md#window-motion).
 
 ### Changed
 
@@ -66,6 +70,10 @@ written for 0.2.0 needs edits; see "Changed" and "Removed".
 - The desktop is resolved once, when `run` starts, and every revert in that run uses the result.
   Changing `self.desktop` during a run raises `UsageError`: set it before `run`. A second `run`
   of the same scene resolves again.
+- A `play` now refuses two motions that drive the same field (x, y, width, height) of one window
+  at overlapping times, including inside groups, with `UsageError`. Two `.animate` shifts of one
+  window in one `play` were allowed before and now raise. A shift and a resize still share a
+  play. See [Two motions on one window](docs/scenes/animations.md#two-motions-on-one-window).
 
 ### Removed
 

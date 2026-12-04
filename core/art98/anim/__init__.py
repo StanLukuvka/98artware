@@ -28,10 +28,12 @@ from ..actions.programs import (
 )
 from ..actions.window import (
     Close,
+    Hop,
     Maximize,
     Menu,
     Minimize,
     RestoreWindow,
+    Shake,
     Teleport,
     Win,
 )
@@ -86,6 +88,7 @@ __all__ = [
     "Drag",
     "GifOptions",
     "Glide",
+    "Hop",
     "Hover",
     "Instant",
     "Keys",
@@ -104,6 +107,7 @@ __all__ = [
     "RightClick",
     "Scene",
     "Screensaver",
+    "Shake",
     "Spot",
     "Stroke",
     "Succession",
