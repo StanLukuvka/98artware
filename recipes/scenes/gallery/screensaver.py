@@ -4,12 +4,12 @@ from art98.anim import *
 
 
 class ScreensaverRun(Scene):
-    desktop = "stock"  # made before the blank start, and it shows the pointer
+    desktop = Desktop("stock")  # made before the blank start, and it shows the pointer
 
     def construct(self):
         self.pause(0.4)
         saver = Screensaver("Mystify Your Mind")
         self.add(saver)
         self.wait(5)
-        saver.stop()
+        self.play(Close(saver))
         self.pause(0.6)

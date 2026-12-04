@@ -26,15 +26,22 @@ def _tag(settings: Settings) -> str:
     return hashlib.sha256(str(settings.work_dir).encode()).hexdigest()[:8]
 
 
+def socket_base() -> tuple[Path, bool]:
+    """The folder that holds the socket folders, and whether it is the fallback.
+
+    That is `$XDG_RUNTIME_DIR/art98`. Without XDG_RUNTIME_DIR the fallback is a
+    per-user folder under the temp directory, which the caller must check before use.
+    """
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if runtime:
+        return Path(runtime) / "art98", False
+    uid = os.getuid() if hasattr(os, "getuid") else 0
+    return Path(tempfile.gettempdir()) / f"art98-{uid}", True
+
+
 def socket_dir(settings: Settings) -> Path:
     """Deterministic per work path, so two checkouts never share one."""
-    runtime = os.environ.get("XDG_RUNTIME_DIR")
-    base = (
-        Path(runtime) / "art98"
-        if runtime
-        else Path(tempfile.gettempdir())
-        / f"art98-{os.getuid() if hasattr(os, 'getuid') else 0}"
-    )
+    base, _ = socket_base()
     return base / f"vm-{_tag(settings)}"
 
 

@@ -4,6 +4,7 @@ the real serve.Server (serve_harness) over loopback TCP. No docker, no VM."""
 import os
 import socket
 import stat
+import tempfile
 import threading
 import time
 from contextlib import ExitStack
@@ -12,7 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 import serve_harness
-from art98.container import service
+from art98.container import compose, service
 from art98.container.host import ContainerError
 from art98.guest.qemu import QemuError
 from art98.session import ImageMissing
@@ -304,7 +305,7 @@ def test_a_silent_listener_is_not_running_after_the_attach_timeout(
         began = time.monotonic()
         with pytest.raises(service.NotRunning), service.attach(settings):
             pass
-        assert time.monotonic() - began < 10
+        assert time.monotonic() - began < 2  # the patched 0.3 s, not the real 3 s
     finally:
         listener.close()
 
@@ -651,3 +652,36 @@ def test_not_running_names_the_connect_host_and_port(tmp_path):
         service.attach(s),
     ):
         pass
+
+
+def test_the_socket_base_is_the_temp_folder_only_without_xdg_runtime_dir(
+    monkeypatch, tmp_path
+):
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(tmp_path / "tmp"))
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "run"))
+    assert compose.socket_base() == (tmp_path / "run" / "art98", False)
+    monkeypatch.delenv("XDG_RUNTIME_DIR")
+    base, fallback = compose.socket_base()
+    assert (base, fallback) == (tmp_path / "tmp" / f"art98-{os.getuid()}", True)
+
+
+def test_a_fallback_socket_base_others_can_write_is_refused(monkeypatch, tmp_path):
+    monkeypatch.setenv("ART98_TRANSPORT", "unix")
+    monkeypatch.delenv("XDG_RUNTIME_DIR")
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(tmp_path / "tmp"))
+    base = tmp_path / "tmp" / f"art98-{os.getuid()}"
+    base.mkdir(parents=True)
+    base.chmod(0o777)
+    with pytest.raises(service.ServiceError, match="set XDG_RUNTIME_DIR, or remove"):
+        service.start(make_settings(tmp_path), engine=FakeEngine(), log=lambda m: None)
+
+
+def test_a_fallback_socket_base_is_made_private_when_it_is_new(monkeypatch, tmp_path):
+    monkeypatch.setenv("ART98_TRANSPORT", "unix")
+    monkeypatch.delenv("XDG_RUNTIME_DIR")
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(tmp_path / "tmp"))
+    (tmp_path / "tmp").mkdir()
+    with pytest.raises(service.ServiceError):  # nothing serves the socket
+        service.start(make_settings(tmp_path), engine=FakeEngine(), log=lambda m: None)
+    base = tmp_path / "tmp" / f"art98-{os.getuid()}"
+    assert stat.S_IMODE(base.stat().st_mode) == 0o700

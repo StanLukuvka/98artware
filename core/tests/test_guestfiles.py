@@ -65,3 +65,46 @@ def test_a_name_over_max_name_is_refused():
 def test_not_cp1252_names_the_characters_windows_cannot_hold():
     assert guestfiles.not_cp1252("caf\u00e9") == ""
     assert guestfiles.not_cp1252("a\u65e5\u672cb") == "\u65e5\u672c"
+
+
+@pytest.mark.parametrize(
+    "label", ["My Briefcase", "notes.txt", "MY STUFF", "ABCDEFGHI", "a" * 80]
+)
+def test_a_label_that_Windows_98_shows_as_typed_is_allowed(label):
+    assert guestfiles.label_problem(label) is None
+
+
+def test_an_empty_label_says_it_is_empty():
+    assert guestfiles.label_problem("") == "is empty"
+
+
+def test_a_label_over_80_characters_says_its_length_and_the_limit():
+    assert guestfiles.label_problem("a" * 81) == (
+        "is 81 characters; a label can be at most 80"
+    )
+
+
+@pytest.mark.parametrize("label", [" Briefcase", ".hidden"])
+def test_a_label_that_starts_with_a_space_or_a_dot_is_refused(label):
+    assert guestfiles.label_problem(label) == "starts with a space or a dot"
+
+
+@pytest.mark.parametrize("label", ["PC", "TEMP", "NOTES.TXT"])
+def test_an_all_capital_label_that_fits_8_3_says_how_Windows_shows_it(label):
+    problem = guestfiles.label_problem(label)
+    assert problem is not None
+    assert f"shows it as {label.capitalize()!r}" in problem
+
+
+def test_a_label_with_a_reserved_character_gets_the_name_rule_message():
+    assert guestfiles.label_problem("a/b") == guestfiles.name_problem("a/b")
+
+
+def test_a_dos_device_label_is_refused_by_the_name_rule():
+    assert guestfiles.label_problem("CON") == guestfiles.name_problem("CON")
+
+
+def test_a_directory_given_as_a_host_file_is_a_missing_file_that_says_so(tmp_path):
+    with pytest.raises(MissingFile, match="is not a readable file") as error:
+        guestfiles.read_host_file(tmp_path)
+    assert str(tmp_path) in str(error.value)

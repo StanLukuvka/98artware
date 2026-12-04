@@ -5,6 +5,7 @@ import importlib
 import inspect
 import pkgutil
 from pathlib import Path
+from types import SimpleNamespace
 
 import art98
 import art98_setup
@@ -80,6 +81,7 @@ def test_an_error_missing_from_the_old_list_is_one_error_line(
         raise PlacementError("the window is off screen")
 
     monkeypatch.setattr(cli.freshness, "warn", lambda *a: None)
+    monkeypatch.setattr(cli.freshness, "agent_warnings", lambda *a: [])
     monkeypatch.delenv("ART98_TRACE", raising=False)
     monkeypatch.setattr("art98.anim.render", render)
     monkeypatch.setattr(cli.service, "attach", lambda *a, **k: _Session())
@@ -90,7 +92,8 @@ def test_an_error_missing_from_the_old_list_is_one_error_line(
 
 class _Session:
     def __enter__(self):
-        return object()
+        # a session the patched render never touches
+        return SimpleNamespace(bridge=None)
 
     def __exit__(self, *exc):
         return False

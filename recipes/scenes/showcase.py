@@ -18,7 +18,7 @@ PETAL_COLOURS = ("red", "yellow", "lime", "cyan", "magenta")
 
 
 class Showcase(Scene):
-    desktop = "stock"  # made before the blank start, and it shows the pointer
+    desktop = Desktop("stock")  # made before the blank start, and it shows the pointer
 
     def rose(self, paint, scale=1.0):
         """Five petals: r = cos(5 angle), as canvas pixels turned to screen points."""
@@ -76,5 +76,5 @@ class Showcase(Scene):
         self.add(pipes)
         self.wait(12)
 
-        pipes.stop()
+        self.play(Close(pipes))
         self.pause(2)

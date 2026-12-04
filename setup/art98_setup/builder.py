@@ -87,6 +87,8 @@ def run_command(*args, **kwargs) -> subprocess.CompletedProcess:
     except subprocess.CalledProcessError as error:
         detail = (error.stderr or b"").decode(errors="replace").strip()
         raise SetupError(f"{args[0]} failed: {detail}") from None
+    except FileNotFoundError:
+        raise SetupError(f"{args[0]} not found; run `art98 doctor`") from None
 
 
 def _mtools_env() -> dict:

@@ -60,7 +60,7 @@ from art98.anim import *
 
 class First(Scene):
     state = "states/desk.json"
-    pointer_visible = True
+    desktop = Desktop(pointer=True)
 
     def construct(self):
         flower, note = self.prop("flower"), self.prop("note")
@@ -89,9 +89,9 @@ What the lines do:
 - `Teleport` moves a window in one frame.
 - `self.pause(1)` holds the last frame for one second.
 
-Unlike `hello.py`, which sets `desktop = "stock"`, this video starts on a black screen: no icons
-and no taskbar. Only what the state puts there shows. `pointer_visible = True` shows the pointer,
-and `desktop = "stock"` gives the Windows 98 desktop as it is. See [Blank start](../design/blank-start.md).
+Unlike `hello.py`, which sets `desktop = Desktop("stock")`, this video starts on a black screen: no
+icons and no taskbar. Only what the state puts there shows. `desktop = Desktop(pointer=True)` shows
+the pointer, and `Desktop("stock")` gives the Windows 98 desktop as it is. See [Blank start](../design/blank-start.md).
 
 ## States
 
@@ -158,7 +158,7 @@ from art98.anim import *
 
 
 class UseTheMouse(Scene):
-    pointer_visible = True
+    desktop = Desktop(pointer=True)
 
     def construct(self):
         pad = Notepad(at=(120, 100), size=(420, 260))
@@ -185,7 +185,7 @@ from art98.anim import *
 
 
 class Draw(Scene):
-    pointer_visible = True
+    desktop = Desktop(pointer=True)
 
     def construct(self):
         paint = Paint(at=(120, 40), size=(520, 480))
@@ -261,8 +261,9 @@ class Counting(Scene):
 ## Cuts and sections
 
 `self.cut()` ends the current video clip and starts the next one, between two frames. Nothing
-is lost or repeated. `self.next_section("name")` does the same and also records a label in
-`self.sections`. The name is only a label: clips stay numbered.
+is lost or repeated. `self.section("name", method)` does the same and also records a label in
+`self.sections`. Call it from `construct`, once per section, each with a method that holds that
+section's code. The name is only a label: clips stay numbered.
 
 ```python
 from art98.anim import *
@@ -270,8 +271,13 @@ from art98.anim import *
 
 class TwoParts(Scene):
     def construct(self):
+        self.section("first", self.first)
+        self.section("second", self.second)
+
+    def first(self):
         self.pause(0.5)
-        self.next_section("second part")
+
+    def second(self):
         self.pause(0.5)
         self.cut()
         self.pause(0.5)
@@ -279,7 +285,8 @@ class TwoParts(Scene):
 
 `art98 render two.py -o two.mp4` (a file with one scene needs no scene name) writes `two-01.mp4`, `two-02.mp4` and `two-03.mp4`, and joins
 them into `two.mp4`. Old clips from an earlier render are not deleted; see
-[Clips](scene-api.md#clips).
+[Clips](scene-api.md#clips). Once a full render has run, `art98 render two.py --section second`
+plays just that section into `TwoParts-second.mp4`.
 
 ## Make a GIF
 
