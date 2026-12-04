@@ -5,7 +5,7 @@ All notable changes to art98 are listed here. The format follows
 [semantic versioning](https://semver.org/). Before 0.1.0 the work was logged in
 [build history](docs/archive/build-history.md).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-04
 
 A scene's sections can be rendered alone, and every window a scene sees is now a prop. A scene
 written for 0.2.0 needs edits; see "Changed" and "Removed".
@@ -298,5 +298,6 @@ runs from a checkout with `uv run`.
 
 See [status](docs/status.md) for the open work.
 
+[0.3.0]: https://github.com/StanLukuvka/98artware/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/StanLukuvka/98artware/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/StanLukuvka/98artware/releases/tag/v0.1.0
