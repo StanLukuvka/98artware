@@ -197,7 +197,8 @@ These are from the same audit and get their own specs:
 2. **Wine tests:** `test_agent_wine.py` stays a unit test. `quick` and `unit` select it, and it
    skips itself without Wine.
 3. **Slow list:** a fixed table of tests measured at 0.3 s or more.
-4. **Fakes move:** Tasks 1 and 2 (the moves) wait until `spec/desktop-options` has merged into
-   `dev`. Everything else can run now.
+4. **Fakes move:** Tasks 1 and 2 (the moves) run last. Corrected on 2026-12-04: they were held
+   for `spec/desktop-options`, but desktop options had already merged into `dev` as #44 on
+   2026-11-23, so nothing blocks them.
 5. **VM areas:** VM test files get no area marks. They are selected by `--suite=vm` with the
    existing `stage` and `qemu` markers.
