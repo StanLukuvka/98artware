@@ -15,7 +15,9 @@ A hand-run list for checking a release. A release is a git tag `vX.Y.Z` and a Gi
 ## Renders
 
 - [ ] `uv run art98 render recipes/scenes/blank_start/blank_start.py -o out/blank_start.mp4 --gif out/blank_start.gif`
+- [ ] `uv run art98 render recipes/scenes/blank_start/blank_start.py --section close` (after the full render above, which captures the sections)
 - [ ] `uv run art98 render recipes/scenes/mvp/mvp.py -o out/mvp.mp4`
+- [ ] `uv run art98 render recipes/scenes/gallery/shake_jump.py -o out/shake_jump.mp4`
 
 ## Frames
 
@@ -32,9 +34,9 @@ A hand-run list for checking a release. A release is a git tag `vX.Y.Z` and a Gi
 
 ## Tests
 
-- [ ] Unit tests: `uv run python -m pytest core/tests setup/tests -q --ignore=core/tests/test_stage.py --ignore=core/tests/test_stage_scenes.py --ignore=core/tests/test_qemu.py`
-- [ ] VM tests, with `art98 vm start` running: `uv run python -m pytest core/tests/test_stage.py core/tests/test_stage_scenes.py -q`
-- [ ] QEMU tests, with QEMU on `PATH` (or your local build sourced): `uv run python -m pytest core/tests/test_qemu.py -q`
+- [ ] Unit tests: `uv run python -m pytest --suite=unit -q`
+- [ ] VM tests, with `art98 vm start` running: `uv run python -m pytest --suite=vm -m stage -q`
+- [ ] QEMU tests, with QEMU on `PATH` (or your local build sourced): `uv run python -m pytest --suite=vm -m qemu -q`
 - [ ] `uv run ruff check .`
 - [ ] `uv run python tools/check_docs.py`
 
@@ -45,7 +47,7 @@ A hand-run list for checking a release. A release is a git tag `vX.Y.Z` and a Gi
 - [ ] `LICENSE` is present.
 - [ ] `git log --format=%B | grep -ci "co-authored-by\|generated with"` prints `0`.
 - [ ] The version in `pyproject.toml` matches the tag.
-- [ ] `RETIRED` in `core/art98/anim/scene.py` is empty, and so are its entries in the tests (`test_anim.py`).
+- [ ] `RETIRED` in `core/art98/anim/scene.py` holds only names retired since the last release. Remove the older entries, and their tests in `test_anim.py`.
 - [ ] `git status` is clean, and `git status --ignored` and `git ls-files --others` show nothing untracked that is fit to leak.
 - [ ] `art98.toml` equals the defaults in `docs/setup/config.md` (no `transport`, `token_file` or `connect`).
 - [ ] `CHANGELOG.md` has an entry for this version, with its known limits.

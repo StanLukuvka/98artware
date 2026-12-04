@@ -9,7 +9,10 @@ import struct
 import zlib
 
 import pytest
+from art98 import state
+from art98.actions import desktop_icon
 from art98.errors import UsageError
+from art98.guest import icons
 from art98.guest.icons import ICON_SIZE, decode_image, guest_icon, ico_from_pixels
 
 N = ICON_SIZE * ICON_SIZE
@@ -295,3 +298,16 @@ def test_the_same_input_gives_the_same_bytes():
     assert guest_icon(ico_from_pixels(pixels), "x.ico") == guest_icon(
         ico_from_pixels(pixels), "x.ico"
     )
+
+
+def test_a_cut_short_chunk_with_a_non_ascii_type_is_a_usage_error_not_a_decode_crash():
+    corrupt = (
+        b"\x89PNG\r\n\x1a\n" + struct.pack(">I4s", 100, b"\xff\xfe\xfd\xfc") + b"abc"
+    )
+    with pytest.raises(UsageError, match="cut short inside its"):
+        decode_image(corrupt, "broken.png")
+
+
+def test_a_state_and_a_desktop_icon_take_the_same_image_suffixes():
+    assert state.PROVIDED_SUFFIXES is desktop_icon.PROVIDED_SUFFIXES
+    assert desktop_icon.PROVIDED_SUFFIXES is icons.PROVIDED_SUFFIXES

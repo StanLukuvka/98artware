@@ -10,6 +10,7 @@ from art98.actions.apps import APPS
 from art98.actions.programs import BigText
 from art98.actions.programs.picture import Picture
 from art98.anim import Scene
+from art98.base import bigtext_image
 from art98.base.bigtext_image import LineMask
 from art98.base.space import DesktopSpace, Metrics, PlacementWarning
 from art98.errors import UsageError
@@ -301,3 +302,33 @@ def test_scene_run_leaves_the_line_mask_cache_empty_after_an_error(guest):
         scene.run(Session(guest), FakeVideo(guest))
     assert seen["filled"] > 0
     assert scene._line_masks == {}
+
+
+def test_a_too_big_scale_is_refused_before_the_bitmap_is_built(guest, monkeypatch):
+    def built(*args):
+        raise AssertionError("make_bmp ran before the work area check")
+
+    monkeypatch.setattr(bigtext_image, "make_bmp", built)
+    with pytest.raises(UsageError, match="the big text window needs 1032x2051 pixels"):
+        run_big(guest, "x", font_scale=1000)
+    assert guest.spawned == []
+
+
+def test_a_whole_number_subclass_is_accepted_as_a_font_size_and_scale():
+    class Points(int):
+        pass
+
+    big = BigText("x", font_size=Points(18), font_scale=Points(2))
+    assert (big._font_size, big._font_scale) == (18, 2)
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"font_size": True}, "BigText font_size True is not a size"),
+        ({"font_scale": True}, "BigText font_scale True must be a whole number"),
+    ],
+)
+def test_a_bool_is_refused_as_a_font_size_or_scale(kwargs, message):
+    with pytest.raises(UsageError, match=re.escape(message)):
+        BigText("x", **kwargs)

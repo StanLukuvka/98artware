@@ -1,5 +1,8 @@
 # Tasks: one form of desktop, and searchable names
 
+> Shipped in PRs #45 and #46. The code's names changed after this list was written (for example
+> Parts became Desktop options, and pointer_visible was retired). This list is kept as written.
+
 Requirements: [requirements.md](requirements.md). Design: [design.md](design.md). The design
 and its four decisions were approved 2026-11-23.
 

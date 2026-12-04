@@ -17,6 +17,8 @@ from .protocol import MAX_BLOB, Out
 from .win32 import (
     BI_RGB,
     DIB_RGB_COLORS,
+    FW_BOLD,
+    FW_NORMAL,
     LF_HEIGHT,
     LF_WEIGHT,
     LF_WIDTH,
@@ -66,7 +68,7 @@ def _read_line(
     logfont = bytearray(message_logfont)
     struct.pack_into("<i", logfont, LF_HEIGHT, FONT_HEIGHTS[font_size])
     struct.pack_into("<i", logfont, LF_WIDTH, 0)  # GDI picks the width from the height
-    struct.pack_into("<i", logfont, LF_WEIGHT, 700 if bold else 400)
+    struct.pack_into("<i", logfont, LF_WEIGHT, FW_BOLD if bold else FW_NORMAL)
     probe = text or "M"  # an empty line still needs a line height
     dc = font = bmp = 0
     restore_font = restore_bmp = None  # set only once the object is selected

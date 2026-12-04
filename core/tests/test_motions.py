@@ -434,3 +434,21 @@ def test_each_motion_name_is_listed_in_art98_anim_all():
     import art98.anim as anim_module
 
     assert {"Hop", "Shake"} <= set(anim_module.__all__)
+
+
+@pytest.mark.parametrize("height", [math.nan, math.inf, -math.inf])
+def test_a_hop_refuses_a_height_that_is_not_a_finite_number(guest, scene, height):
+    pad = notepad(guest, scene)
+    with pytest.raises(UsageError, match="finite"):
+        Hop(pad, height=height)
+
+
+def test_a_shake_refuses_both_duration_and_run_time(guest, scene):
+    pad = notepad(guest, scene)
+    with pytest.raises(UsageError, match="duration or run_time, not both"):
+        Shake(pad, duration=0.5, run_time=0.5)
+
+
+def test_a_shake_takes_run_time_alone(guest, scene):
+    pad = notepad(guest, scene)
+    assert Shake(pad, run_time=0.25).run_time == 0.25

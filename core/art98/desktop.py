@@ -43,6 +43,7 @@ from .guest.win32 import (
     FILE_ATTRIBUTE_HIDDEN,
     FILE_ATTRIBUTE_SYSTEM,
     HKCU,
+    ICON_LIST_CLASS,
     KEY_SET_VALUE,
     LVIF_STATE,
     LVIF_TEXT,
@@ -73,6 +74,7 @@ from .guest.win32 import (
     OCR_UP,
     OCR_WAIT,
     PAGE_READWRITE,
+    PROGMAN_CLASS,
     QUICK_LAUNCH_CLASS,
     REBAR_CLASS,
     REG_SZ,
@@ -80,6 +82,7 @@ from .guest.win32 import (
     SHCNE_RMDIR,
     SHCNF_FLUSH,
     SHCNF_PATHA,
+    SHELL_VIEW_CLASS,
     SPI_GETCOMBOBOXANIMATION,
     SPI_GETGRADIENTCAPTIONS,
     SPI_GETHOTTRACKING,
@@ -164,14 +167,14 @@ def shell_windows(guest) -> tuple[int, int, int]:
     """The taskbar, the desktop and its icon list, as window handles (0 if missing)."""
     user32 = guest.user32
     shell_windows_taskbar_hwnd = user32.FindWindowA(TASKBAR_CLASS, 0).value
-    shell_windows_progman_hwnd = user32.FindWindowA("Progman", 0).value
+    shell_windows_progman_hwnd = user32.FindWindowA(PROGMAN_CLASS, 0).value
     view = (
-        user32.FindWindowExA(shell_windows_progman_hwnd, 0, "SHELLDLL_DefView", 0).value
+        user32.FindWindowExA(shell_windows_progman_hwnd, 0, SHELL_VIEW_CLASS, 0).value
         if shell_windows_progman_hwnd
         else 0
     )
     shell_windows_icons_hwnd = (
-        user32.FindWindowExA(view, 0, "SysListView32", 0).value if view else 0
+        user32.FindWindowExA(view, 0, ICON_LIST_CLASS, 0).value if view else 0
     )
     return (
         shell_windows_taskbar_hwnd,
@@ -694,7 +697,10 @@ def hide_pointer(guest) -> None:
     try:
         for shape in POINTER_SHAPES:
             # SetSystemCursor takes over the handle it's given, so each gets a copy.
-            if not user32.SetSystemCursor(user32.CopyIcon(empty).value, shape).value:
+            copy = user32.CopyIcon(empty).value
+            if not user32.SetSystemCursor(copy, shape).value:
+                # The call did not take the copy, so it is still ours to destroy.
+                user32.DestroyCursor(copy)
                 raise DesktopError(
                     [f"SetSystemCursor failed for pointer shape {shape}"],
                     "the pointer failed:",

@@ -122,3 +122,12 @@ def test_win32_constants_live_only_in_win32_py():
         if name in defined_here or name.startswith(WIN32_PREFIXES)
     )
     assert strays == [], "import these from art98.guest.win32 instead"
+
+
+def test_the_desktop_and_font_names_are_the_ones_windows_uses():
+    assert (win32.PROGMAN_CLASS, win32.SHELL_VIEW_CLASS, win32.ICON_LIST_CLASS) == (
+        "Progman",
+        "SHELLDLL_DefView",
+        "SysListView32",
+    )
+    assert (win32.FW_NORMAL, win32.FW_BOLD) == (400, 700)

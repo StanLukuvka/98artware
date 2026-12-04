@@ -122,11 +122,15 @@ def title_problem(title: str) -> str | None:
 
 
 def read_host_file(path: Path) -> bytes:
-    """The bytes of a file on the host, or MissingFile if it isn't there."""
+    """The bytes of a file on the host, or MissingFile if it isn't a readable file."""
     try:
         return path.read_bytes()
     except FileNotFoundError:
         raise MissingFile(f"no file {str(path)!r}") from None
+    except OSError as error:
+        raise MissingFile(
+            f"{str(path)!r} is not a readable file: {error.strerror or error}"
+        ) from None
 
 
 def check_name(name: str) -> str:

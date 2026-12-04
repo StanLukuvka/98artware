@@ -66,26 +66,26 @@ def committed(root, when):
 
 
 def test_current_tree_is_quiet(tmp_path):
-    root, work = tree(tmp_path)
-    assert stale_warnings(work, root=root) == []
+    root, _ = tree(tmp_path)
+    assert stale_warnings(root=root) == []
 
 
 def test_exe_older_than_source_by_mtime_but_digest_matches_is_quiet(tmp_path):
-    root, work = tree(tmp_path, build=OLD)  # the source mtimes are newer than the exes
-    assert stale_warnings(work, root=root) == []
+    root, _ = tree(tmp_path, build=OLD)  # the source mtimes are newer than the exes
+    assert stale_warnings(root=root) == []
 
 
 def test_edited_source_warns_by_name(tmp_path):
-    root, work = tree(tmp_path)
+    root, _ = tree(tmp_path)
     (root / "guest" / "picture_viewer" / "view.c").write_bytes(b"edited")
-    (line,) = stale_warnings(work, root=root)
+    (line,) = stale_warnings(root=root)
     assert "view.exe was built from an older picture_viewer/view.c" in line
 
 
 def test_no_digest_file_is_quiet(tmp_path):
-    root, work = tree(tmp_path, build=OLD)
+    root, _ = tree(tmp_path, build=OLD)
     (root / "guest" / "build" / "sources.sha256").unlink()
-    assert stale_warnings(work, root=root) == []
+    assert stale_warnings(root=root) == []
 
 
 def test_digests_parser(tmp_path):
@@ -96,27 +96,27 @@ def test_digests_parser(tmp_path):
 
 
 def test_mbr_is_not_a_render_time_check(tmp_path):
-    root, work = tree(tmp_path)
+    root, _ = tree(tmp_path)
     touch(root / "guest" / "build" / "mbr.bin", OLD)
-    assert stale_warnings(work, root=root) == []
+    assert stale_warnings(root=root) == []
 
 
 def test_a_commit_after_the_image_does_not_warn_about_the_agent(tmp_path):
-    root, work = tree(tmp_path, image=1_700_000_000)
+    root, _ = tree(tmp_path, image=1_700_000_000)
     agent = root / "guest" / "call_proxy" / "agent.c"
     committed(root, 1_600_000_000)  # before image.json
     touch(agent, NEW)  # what a pull does: newer mtime, same content
-    assert stale_warnings(work, root=root) == []
+    assert stale_warnings(root=root) == []
     agent.write_bytes(b"new agent")
     git(root, "commit", "-qam", "b", when=1_800_000_000)  # after image.json
     os.utime(agent, (OLD, OLD))
     digest_file(root)
-    assert stale_warnings(work, root=root) == []
+    assert stale_warnings(root=root) == []
 
 
 def test_a_newer_agent_source_does_not_warn_about_the_image(tmp_path):
-    root, work = tree(tmp_path, image=OLD)  # agent.c is 1.5e9, image.json is older
-    assert stale_warnings(work, root=root) == []
+    root, _ = tree(tmp_path, image=OLD)  # agent.c is 1.5e9, image.json is older
+    assert stale_warnings(root=root) == []
 
 
 def test_a_pure_move_is_not_a_change_but_an_edit_after_it_is(tmp_path):
@@ -148,11 +148,11 @@ def test_git_uncommitted_edit_is_a_change_to_the_code(tmp_path):
 
 
 def test_a_copy_inside_another_repo_does_not_read_its_history(tmp_path):
-    root, work = tree(tmp_path, image=1_700_000_000)
+    root, _ = tree(tmp_path, image=1_700_000_000)
     committed(
         tmp_path, 1_800_000_000
     )  # the parent repo owns repo/, root is not its toplevel
-    assert stale_warnings(work, root=root) == []  # mtime fallback: sources are older
+    assert stale_warnings(root=root) == []  # mtime fallback: sources are older
 
 
 def test_without_git_the_mtime_rule_has_a_60s_margin(tmp_path):
@@ -165,7 +165,7 @@ def test_without_git_the_mtime_rule_has_a_60s_margin(tmp_path):
 
 
 def test_a_package_without_a_checkout_is_quiet(tmp_path):
-    assert stale_warnings(tmp_path, root=tmp_path / "nowhere") == []
+    assert stale_warnings(root=tmp_path / "nowhere") == []
 
 
 class FakeBridge:
@@ -255,3 +255,9 @@ def test_unreadable_or_missing_image_is_quiet(tmp_path):
 def test_parse_created():
     assert parse_created("2001-09-09T01:46:40Z") == 1_000_000_000
     assert parse_created("nonsense") is None
+
+
+def test_warn_prints_each_stale_line_to_stderr(monkeypatch, capsys):
+    monkeypatch.setattr(freshness, "stale_warnings", lambda: ["one stale file"])
+    freshness.warn()
+    assert capsys.readouterr().err == "warning: one stale file\n"

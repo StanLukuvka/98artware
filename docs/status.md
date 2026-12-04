@@ -1,8 +1,8 @@
 # Status
 
-Last updated 2026-11-16, after the review pass (pull requests #27 to #34 and #4), with release 0.2.0 next. This page says what works, what is open and which
-bugs are on hold. The dated build diary is in [build history](archive/build-history.md); release
-notes are in the [changelog](../CHANGELOG.md).
+Last updated 2026-12-04. Release 0.2.0 is out (2026-11-16), and 0.3.0 is next. This page says what
+works, what is open and which bugs are on hold. The dated build diary is in
+[build history](archive/build-history.md); release notes are in the [changelog](../CHANGELOG.md).
 
 ## What works
 
@@ -13,14 +13,22 @@ notes are in the [changelog](../CHANGELOG.md).
 | Scene API and renderer | Built. `Scene`, props, animations, `art98 render`, and `Backdrop` for the desktop colour | [Part 2](scenes/README.md) |
 | Recipes | `recipes/scenes/blank_start` (the proof scene: a Picture and a Notepad, three sections), `recipes/scenes/mvp`, `hello.py`, `showcase.py` and the gallery scenes | [Gallery](scenes/gallery.md) |
 | Diagrams | Nine diagrams and the Manim comparison, with editable `.drawio` files | [Diagrams](diagrams/README.md) |
-| States and sections | The MVP is built: state files, `set_state`, picture windows and `Teleport`. Sections are built: `self.section(name, method)` captures a state at each section start, `get_state()` writes one, and `art98 render --section NAME` renders one section alone from its captured state | [Design](design/state-and-action.md), [States](scenes/scene-api.md#states) |
+| States and sections | Built: state files, `set_state`, picture windows and `Teleport`. `self.section(name, method)` captures a state at each section start, `get_state()` writes one, and `art98 render --section NAME` renders one section alone from its captured state | [Design](design/state-and-action.md), [States](scenes/scene-api.md#states) |
+| Stale captures | Built (#40). A capture stores a hash of each file it was built from: a Picture or Notepad file, a `set_state` file and a state file. A solo `--section` run is refused when one of them has changed | [Sections](scenes/scene-api.md#sections) |
+| Tracking | Built. A visible window that no prop owns raises `UntrackedWindow`, and a prop's window that closes without `Close` raises `ImplicitClose`. `Close(window, via=...)` shows the click on the X button or a dialog's button. `Scene.claim` covers a window a program opens | [Tracking](scenes/scene-api.md#tracking) |
+| Desktop options | Built (#44, #45). A scene's desktop is only `Desktop(...)`, with the presets `"stock"` and `"blank"` and options such as `icons`, `pointer`, `taskbar` and `clock`. The options are applied after every revert and survive a colour change | [Desktop options](scenes/scene-api.md#desktop-options) |
+| Desktop icons | Built (#48). `DesktopIcon` puts a fake icon on the desktop, as a folder the guest lists as an item. A state's `desktop.icons` holds them, and `get_state` captures them | [DesktopIcon](scenes/scene-api.md#desktopicon) |
+| Display-mode taskbar | Built (#41). A state's display mode moves the taskbar to the new bottom edge, and `scene.space` gets the work area above it | [States](scenes/scene-api.md#states) |
 | Recorder | Built: `Recorder`, with `cut()` to start a new clip during a run, `clips` to list them, and a join into the output. Clips are kept beside the output as MP4 | [Recorder](design/state-and-action.md#recorder), [Clips](scenes/scene-api.md#clips) |
-| Programs | Notepad, Dialog, Paint, Minesweeper and Screensaver, one file each in `actions/programs/`, and `Picture` (`picture.py`) beside them. Only Picture and Notepad can be opened from a state (`APPS` in `actions/apps.py`). Every `Win` can be built from a state window (`from_state`) and can `maximize`, `minimize` and `restore`. `Dialog.remove` answers No or Abort on boxes that have no Cancel. Notepad (`notepad.py`) opens a text file or an empty window and checks its title; Windows 98 drops a trailing `.txt` from the title. `Dialog` (`dialog.py`) is a real message box with icons, a size, greyed buttons and changeable text | [Programs](design/programs.md), [Dialog](scenes/scene-api.md#dialog) |
+| Programs | Notepad, Dialog, Paint, Minesweeper and Screensaver, one file each in `actions/programs/`, and `Picture` (`picture.py`) beside them. Only Picture and Notepad can be opened from a state (`APPS` in `actions/apps.py`). Every `Win` can be built from a state window (`from_state`) and can `maximize`, `minimize` and `restore`. `Dialog.remove` answers No or Abort on boxes that have no Cancel. Notepad (`notepad.py`) opens a text file or an empty window and checks its title; Windows 98 drops a trailing `.txt` from the title. `Dialog` (`dialog.py`) is a real message box with icons, a size, greyed buttons and changeable text. `BigText` (`bigtext.py`) is Windows' own text at a whole-number scale, in a Picture window (#52) | [Programs](design/programs.md), [Dialog](scenes/scene-api.md#dialog), [BigText](scenes/scene-api.md#bigtext) |
+| Window motions | Built (#49, #54). `Hop` and `Shake` move a real window each frame. Two motions on one field of a window in one `play` raise an error | [Window motion](scenes/animations.md#window-motion) |
 | Desktop colour and wallpaper | Built. `Backdrop` and a state's `desktop` (colour, wallpaper, style). A wallpaper reaches the guest on a CD in drive D: | [Colour and wallpaper](design/state-and-action.md#desktop-colour-and-wallpaper) |
 | CLI and checks | Errors from `art98` print one clean line, not a traceback. Every error art98 raises on purpose inherits `Art98Error` (`errors.py`). Warnings say when the image or guest programs are older than the code (`container/freshness.py`). `art98 doctor` works on a host that has only a container engine and ffmpeg. CI runs `ruff check`, `ruff format --check` and the unit tests on Python 3.11 and 3.13 on each push and pull request (`.github/workflows/tests.yml`) | [CLI](setup/cli.md) |
+| Argument checks | A scene author's argument mistake is Python's own error when Python rejects the argument at once. It is a `UsageError`, with a message that says what to pass, when a wrong value would fail late, fail confusingly or not fail at all (#53) | [Decisions](design/decisions.md) |
+| Test suites | `pytest` runs the quick suite by default. `--suite=unit` is what CI runs, `--suite=vm` needs the running VM, and `-m` picks one area (#55) | [Tests](../CONTRIBUTING.md#tests) |
 | Container | Built: the VM service in `core/art98/container/`, `art98 up` and the Dockerfile in `setup/`. `art98 up` builds the image and runs setup, then stops; `art98 vm start` runs one long-lived VM container that `render` and `ping` attach to. Tested on rootful Docker 29.9 and rootless Podman. Tested from scratch: about 23 minutes, and its image renders the same frames as the host-built one | [Container](design/container.md) |
 | Review pass | Done (#21, #27 to #34, #4). `core/art98` is regrouped into `guest/`, `container/` and `output/`; the state, window and programs groups were reviewed; `Scene.fps` is `output_fps`; the drift check skips minimized windows; the add-on and wide-display probes are in `experiments/` | [Repo tour](tour.md), [decisions](design/decisions.md) |
-| Hermes plugin | The plugin's `dev` branch works with the current art98 (old names are kept in `core/art98/legacy.py`, `tools/vendor_to_hermes.py` makes its copy). Its listed version stays on the old one until a feature release | [AGENTS.md](../AGENTS.md#where-things-live) |
+| Hermes plugin | The plugin's `dev` branch works with the current art98. Old names are kept in `core/art98/legacy.py` until that file is removed (see What is open). `tools/vendor_to_hermes.py` makes its copy. Its listed version stays on the old one until a feature release | [AGENTS.md](../AGENTS.md#where-things-live) |
 
 Audio is deferred. art98 is video only.
 
@@ -28,15 +36,24 @@ Audio is deferred. art98 is video only.
 
 ### Next
 
-1. **Release 0.2.0.** The review pass is done and the docs match `dev`. What is left is the
-   [release checklist](release-checklist.md). It needs `RETIRED` in `anim/scene.py` empty
-   (it still holds `clock`) and a rewording of the changelog line that mentions it.
+1. **Release 0.3.0.** The [release checklist](release-checklist.md) is the list for it. The
+   `RETIRED` rule there holds `pointer_visible` through 0.3.0, as the owner decided.
 
-After that, in order. See also
+Open for 0.3.0:
+
+- **Remove `legacy.py`.** It waits on the Hermes plugin's `main` getting the version bump. Until
+  then the old names stay.
+- **Paint and Minesweeper as state apps.** Only Picture and Notepad can be opened from a state
+  file.
+- **Track a wallpaper set by a raw call.** `set_wallpaper` calls outside a state are not seen, so
+  a capture misses them.
+- **`UserPreferencesMask`.** See [Smaller decisions](#smaller-decisions).
+
+After that, see also
 [Not built, on purpose or not yet](design/decisions.md#not-built-on-purpose-or-not-yet).
 
-1. **Other programs.** New programs (Calculator and the rest) go in `actions/programs/`, one
-   file each, subclassing `Win`. Paint, Minesweeper and `Dialog` are not state apps yet.
+- **Other programs.** New programs (Calculator and the rest) go in `actions/programs/`, one
+  file each, subclassing `Win`.
 
 ### Leftovers from the dialog storm
 
@@ -44,7 +61,7 @@ After that, in order. See also
   Delete it or give `RemoteVM` one.
 - `bmp_pixel` decodes 24-bit and 8-bit BMPs only. For any other depth the wallpaper pixel
   check is skipped. (A `lazy:` marker in the code.)
-- A `Cascade` helper, and desktop icons and tray in a state, are not built.
+- A `Cascade` helper and the tray in a state are not built.
 
 ### Known bugs, on hold
 

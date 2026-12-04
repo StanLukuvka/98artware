@@ -53,7 +53,7 @@ from .guest.guestfiles import (
     name_problem,
     title_problem,
 )
-from .guest.icons import guest_icon
+from .guest.icons import PROVIDED_SUFFIXES, guest_icon
 from .guest.win32 import DISPLAY_SIZES
 
 VERSION = 1
@@ -77,7 +77,7 @@ WINDOW_FIELDS = {
 FILE_FIELDS = {"file", "sha256"}
 LATER = {"focus": "order the windows instead: the last one is active"}
 LATER_DESKTOP = {"tray": "the tray comes after this milestone"}
-# Emptied at each release, like `RETIRED` in scene.py.
+# Each release removes the older entries, like `RETIRED` in scene.py.
 RENAMED_DESKTOP = {"colour": "fill_colour"}
 RENAMED_NONE: dict = {}
 
@@ -282,7 +282,7 @@ class _Reader:
         ref = self.file(value, where)
         if ref is None:
             return None
-        if ref.path.suffix.lower() not in (".ico", ".png"):
+        if ref.path.suffix.lower() not in PROVIDED_SUFFIXES:
             self.fail(f"{where}.file", "should be an .ico or a 32x32 .png file")
             return None
         try:

@@ -44,23 +44,29 @@ class LineMask:
         return columns[-1] - columns[0] + 1 if columns else 0
 
 
-def make_bmp(masks: Sequence[LineMask], scale: int) -> tuple[bytes, tuple[int, int]]:
-    """The BMP bytes and their (width, height) in output pixels.
-
-    Each mask pixel becomes a `scale` by `scale` block. Every line is centred on
-    its ink, and lines stack at `height * scale` apart.
-    """
+def image_size(masks: Sequence[LineMask], scale: int) -> tuple[int, int]:
+    """The (width, height) in output pixels that `make_bmp` gives, found without building it."""
     if not masks:
         raise ValueError("make_bmp needs at least one line")
     height = masks[0].height
     for mask in masks:
         if mask.height != height:
             raise ValueError(f"line masks differ in height: {mask.height} and {height}")
+    widest = max(mask.ink_width for mask in masks) * scale
+    return widest + 2 * PADDING, len(masks) * height * scale + 2 * PADDING
+
+
+def make_bmp(masks: Sequence[LineMask], scale: int) -> tuple[bytes, tuple[int, int]]:
+    """The BMP bytes and their (width, height) in output pixels.
+
+    Each mask pixel becomes a `scale` by `scale` block. Every line is centred on
+    its ink, and lines stack at `height * scale` apart.
+    """
+    out_w, out_h = image_size(masks, scale)
     # Units: ink_widths are 1x mask pixels; widest and the output sizes are output pixels.
     ink_widths = [mask.ink_width for mask in masks]
-    widest = max(ink_widths) * scale
-    out_w = widest + 2 * PADDING
-    out_h = len(masks) * height * scale + 2 * PADDING
+    widest = out_w - 2 * PADDING
+    height = masks[0].height
     stride = ((out_w + 31) // 32) * 4
     # Bit 0 is palette entry 0 (grey). Rows are stored bottom-up, as BMP wants.
     pixels = bytearray(stride * out_h)

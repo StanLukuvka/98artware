@@ -42,6 +42,7 @@ class Dialog(Win):
     """
 
     window_class = DIALOG_CLASS
+    closes_before_capture = True
     ICONS: ClassVar[dict[str | None, int]] = {
         None: 0,
         "error": 0x10,

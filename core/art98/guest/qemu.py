@@ -183,23 +183,30 @@ class VM:
         self.qmp: QMP | None = None
 
     def start(self) -> VM:
-        log = open(self._log_path, "ab") if self._log_path else subprocess.DEVNULL  # noqa: SIM115
-        self._process = subprocess.Popen(
-            self.config.argv(self.qmp_path, self.serial_path),
-            stdin=subprocess.DEVNULL,
-            stdout=log,
-            stderr=log,
-        )
-        deadline = time.monotonic() + 30
-        while True:
-            self._check_alive()
-            try:
-                self.qmp = QMP(self.qmp_path)
-                return self
-            except (FileNotFoundError, ConnectionRefusedError):
-                if time.monotonic() > deadline:
-                    raise QemuError("timed out waiting for QEMU to start") from None
-                time.sleep(0.05)
+        log = open(self._log_path, "ab") if self._log_path else None  # noqa: SIM115
+        try:
+            self._process = subprocess.Popen(
+                self.config.argv(self.qmp_path, self.serial_path),
+                stdin=subprocess.DEVNULL,
+                stdout=log or subprocess.DEVNULL,
+                stderr=log or subprocess.DEVNULL,
+            )
+            deadline = time.monotonic() + 30
+            while True:
+                self._check_alive()
+                try:
+                    self.qmp = QMP(self.qmp_path)
+                    return self
+                except (FileNotFoundError, ConnectionRefusedError):
+                    if time.monotonic() > deadline:
+                        raise QemuError("timed out waiting for QEMU to start") from None
+                    time.sleep(0.05)
+        except BaseException:
+            self.close()  # kills QEMU if it was started, and removes the folder
+            raise
+        finally:
+            if log is not None:
+                log.close()  # QEMU has its own copy of the log descriptor
 
     @property
     def running(self) -> bool:
@@ -293,6 +300,10 @@ class VM:
 
     def quit(self, timeout: float = 15.0) -> None:
         if not self.running:
+            return
+        if self.qmp is None:  # start() never connected, so there is no monitor to ask
+            self._process.kill()
+            self._process.wait()
             return
         try:
             self.qmp.execute("quit")
