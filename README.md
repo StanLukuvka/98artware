@@ -187,7 +187,7 @@ Which art98 each one runs with:
 
 | | The art98 it uses | The checkout its VM runs from |
 | --- | --- | --- |
-| Server, Crew app | The one in your checkout | Current art98, 0.4.0 |
+| Server, Crew app | The one in your checkout | Current art98, 0.4.1 |
 | Hermes plugin, Claude Code plugin | Their own bundled copy, 0.1.0 | The same old commit, named in each plugin's README |
 
 So a plugin and the Crew app cannot share one checkout. Keep two clones if you use both.

@@ -5,7 +5,7 @@ All notable changes to art98 are listed here. The format follows
 [semantic versioning](https://semver.org/). Before 0.1.0 the work was logged in
 [build history](docs/archive/build-history.md).
 
-## [Unreleased]
+## [0.4.1] - 2026-12-05
 
 ### Fixed
 
@@ -319,6 +319,7 @@ runs from a checkout with `uv run`.
 
 See [status](docs/status.md) for the open work.
 
+[0.4.1]: https://github.com/StanLukuvka/98artware/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/StanLukuvka/98artware/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/StanLukuvka/98artware/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/StanLukuvka/98artware/compare/v0.1.0...v0.2.0
