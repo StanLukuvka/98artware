@@ -194,11 +194,30 @@ def test_an_html_page_instead_of_a_video_is_refused(stub, config, scene, tmp_pat
 
 
 def test_a_write_failure_is_one_error_and_leaves_no_part(stub, config, scene, tmp_path):
-    out = tmp_path / "no-such-folder" / "out.mp4"
-    with pytest.raises(remote.RemoteError, match="can't write .*no-such-folder"):
+    out = tmp_path / "out.mp4"
+    out.mkdir()  # a folder where the MP4 should go: the rename fails
+    with pytest.raises(remote.RemoteError, match="can't write .*out.mp4"):
         remote.render(config, scene, None, out)
-    assert not out.exists()
-    assert not (tmp_path / "no-such-folder").exists()
+    assert out.is_dir()
+    assert not (tmp_path / "out.mp4.part").exists()
+
+
+def test_the_output_folder_is_made_before_the_render_is_sent(
+    stub, config, scene, tmp_path
+):
+    out = tmp_path / "new" / "deeper" / "out.mp4"
+    assert remote.render(config, scene, None, out) == out
+    assert out.read_bytes() == VIDEO
+    assert not (tmp_path / "new" / "deeper" / "out.mp4.part").exists()
+
+
+def test_a_file_in_the_output_folder_is_refused_before_any_request(
+    stub, config, scene, tmp_path
+):
+    (tmp_path / "blocked").write_bytes(b"a file")
+    with pytest.raises(remote.RemoteError, match="can't write .*blocked"):
+        remote.render(config, scene, None, tmp_path / "blocked" / "out.mp4")
+    assert stub.seen == []
 
 
 def test_a_gone_video_says_the_job_is_gone(stub, config, scene):

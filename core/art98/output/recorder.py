@@ -56,6 +56,23 @@ def require_ffmpeg() -> None:
         raise RecorderError(NO_FFMPEG)
 
 
+def make_folder(path: Path | str, error: type[Exception] = RecorderError) -> None:
+    """Make the folder `path` is written in, parents too, so a write there can't fail later.
+
+    A folder that is a file, or can't be made, raises `error` (RecorderError by default)
+    with a message that names the path and the reason.
+    """
+    path = Path(path)
+    folder = path.parent
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+    except OSError as failure:
+        raise error(
+            f"can't write {path}: its folder {folder} can't be made "
+            f"({failure.strerror or failure})"
+        ) from None
+
+
 def run_ffmpeg(
     args: Sequence[str], output: Path, what: str, stage: bool = False
 ) -> Path:
@@ -261,6 +278,8 @@ class Recorder:
         `<stem>-02<suffix>` and so on, after the output's name.
         """
         self._check_open()
+        if path is not None:
+            make_folder(self._clip_path(path))
         if self.count == 0:
             if path is not None:
                 self.path = self._clip_path(path)
