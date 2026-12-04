@@ -154,6 +154,10 @@ class Teleport(Instant):
         super().__init__(target, **kwargs)
         self.claims = target.claims
         self.to, self.aligned_edge, self.new_size = to, aligned_edge, size
+        self.fields = frozenset(
+            ({"x", "y"} if to is not None else set())
+            | ({"width", "height"} if size is not None else set())
+        )
 
     def act(self) -> None:
         self.target.refresh()

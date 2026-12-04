@@ -28,6 +28,9 @@ class Animation:
     run_time = 1.0
     rate_func = staticmethod(smooth)
     claims: tuple[str, ...] = ()
+    # The window fields this animation drives while it runs: x, y, width, height.
+    # None means not known yet (an Animate, until its begin).
+    fields: frozenset[str] | None = frozenset()
     live = False
 
     def __init__(
@@ -43,6 +46,10 @@ class Animation:
             self.run_time = run_time
         if rate_func is not None:
             self.rate_func = rate_func
+
+    def check_overrides(self, *, run_time, rate_func) -> None:
+        """Refuse a play's run_time or rate_func override this animation cannot take.
+        Called before any animation of the play is changed. Nothing is refused here."""
 
     def begin(self, scene) -> None:
         self.scene = scene
@@ -99,6 +106,121 @@ class Instant(Animation):
         raise NotImplementedError
 
 
+def fields_clash(
+    first: Animation,
+    first_span: tuple[float, float],
+    second: Animation,
+    second_span: tuple[float, float],
+    *,
+    sequenced: bool,
+) -> frozenset[str]:
+    """The window fields that `first` and `second` both drive while they overlap.
+
+    `first` is the earlier of the two in its list. Empty means no clash. Spans are
+    (start, end) in seconds on one timeline. An instant has start == end. When
+    `sequenced` is true (the two are in one Succession), an instant that comes first
+    does not clash with the child after it, because that child starts once the
+    instant has acted.
+    """
+    if first.target is not second.target:
+        return frozenset()
+    shared = (first.fields or frozenset()) & (second.fields or frozenset())
+    if not shared:
+        return frozenset()
+    (a0, a1), (b0, b1) = first_span, second_span
+    if sequenced and a0 == a1:
+        return (
+            frozenset()
+        )  # an instant that comes first acts before the next child starts
+    if a0 == a1 and b0 == b1:
+        overlap = a0 == b0
+    elif a0 == a1:
+        overlap = b0 <= a0 < b1
+    elif b0 == b1:
+        overlap = a0 <= b0 < a1
+    else:
+        overlap = a0 < b1 and b0 < a1
+    return frozenset(shared) if overlap else frozenset()
+
+
+def check_field_clashes(items) -> None:
+    """Refuse the first pair of `items` that drives a common field at once.
+
+    `items` is a list of (animation, (start, end), chain) in list order, where `chain`
+    says the groups each item sits in (see `timed_leaves`). Each pair is read as
+    (earlier, later). Items whose fields are not known yet are skipped.
+    """
+    for index, (second, second_span, second_chain) in enumerate(items):
+        for first, first_span, first_chain in items[:index]:
+            shared = fields_clash(
+                first,
+                first_span,
+                second,
+                second_span,
+                sequenced=_sequenced(first_chain, second_chain),
+            )
+            if shared:
+                raise UsageError(_clash_text(first, second, shared))
+
+
+def timed_leaves(animations) -> list[tuple[Animation, tuple[float, float], tuple]]:
+    """Every animation a play runs, groups flattened, with its span in play seconds.
+
+    Each item is (animation, (start, end), chain). `chain` is ((group, index), ...)
+    from the outermost group in, so two items in one Succession can be sequenced. A
+    group's own timing scales its children (linear: its `rate_func` is not applied
+    here), so a group with a non-linear rate_func is checked on its natural timing.
+    """
+    found: list = []
+    spans = [(0.0, animation.run_time) for animation in animations]
+    _collect(animations, spans, 0.0, 1.0, None, (), found)
+    return found
+
+
+def _collect(animations, spans, offset, scale, owner, chain, found) -> None:
+    for index, (animation, (start, end)) in enumerate(zip(animations, spans)):
+        here = (*chain, (owner, index)) if owner is not None else chain
+        if isinstance(animation, AnimationGroup):
+            factor = (
+                animation.run_time / animation.natural_time
+                if animation.natural_time
+                else 1.0
+            )
+            _collect(
+                animation.animations,
+                animation._spans,
+                offset + start * scale,
+                scale * factor,
+                animation,
+                here,
+                found,
+            )
+        else:
+            found.append(
+                (animation, (offset + start * scale, offset + end * scale), here)
+            )
+
+
+def _sequenced(first_chain, second_chain) -> bool:
+    """Whether the two items are children of one Succession, at their first difference."""
+    for (group_a, index_a), (group_b, index_b) in zip(first_chain, second_chain):
+        if group_a is not group_b:
+            return False
+        if index_a != index_b:
+            return bool(getattr(group_a, "sequenced", False))
+    return False
+
+
+def _clash_text(first, second, shared) -> str:
+    window = first.target
+    name = window._name() if hasattr(window, "_name") else repr(window)
+    return (
+        f"{type(first).__name__} and {type(second).__name__} both drive "
+        f"{', '.join(sorted(shared))} of {name}: put them in a Succession, "
+        "or in separate play calls"
+    )
+
+
 class AnimationGroup(Animation):
     """Run animations together, or staggered by lag_ratio.
 
@@ -108,6 +230,7 @@ class AnimationGroup(Animation):
     """
 
     rate_func = staticmethod(linear)
+    sequenced = False  # True for a Succession: its children do not overlap
 
     def __init__(
         self,
@@ -143,6 +266,37 @@ class AnimationGroup(Animation):
                     raise UsageError(
                         f"two animations in a group both drive the {shared.pop()}"
                     )
+        check_field_clashes(
+            [
+                (child, span, ((self, index),))
+                for index, (child, span) in enumerate(zip(self.animations, self._spans))
+            ]
+        )
+
+    def _check_late(self, animation) -> None:
+        """Check an animation whose fields were unknown until its begin, against
+        every other animation of the play that is known (see `Scene.play`)."""
+        leaves = getattr(self.scene, "_play_leaves", [])
+        index = next((i for i, item in enumerate(leaves) if item[0] is animation), None)
+        if index is None:
+            return  # not part of a play: nothing else to check it against
+        for other_index, other in enumerate(leaves):
+            if other_index == index:
+                continue
+            first, second = (
+                (other, leaves[index])
+                if other_index < index
+                else (leaves[index], other)
+            )
+            shared = fields_clash(
+                first[0],
+                first[1],
+                second[0],
+                second[1],
+                sequenced=_sequenced(first[2], second[2]),
+            )
+            if shared:
+                raise UsageError(_clash_text(first[0], second[0], shared))
 
     def begin(self, scene) -> None:
         super().begin(scene)
@@ -165,7 +319,10 @@ class AnimationGroup(Animation):
                 continue
             if index not in self._begun:
                 self._begun.add(index)
+                unknown = animation.fields is None
                 animation.begin(self.scene)
+                if unknown:
+                    self._check_late(animation)
             local = 1.0 if end <= start else min(1.0, (now - start) / (end - start))
             animation.update(local)
             if local >= 1:
@@ -175,6 +332,8 @@ class AnimationGroup(Animation):
 
 class Succession(AnimationGroup):
     """Run animations one after another."""
+
+    sequenced = True
 
     def __init__(self, *animations: Animation, **kwargs):
         kwargs.setdefault("lag_ratio", 1.0)
@@ -193,6 +352,8 @@ class MoveAlongPath(Animation):
 
     The path is a list of points, or a function from 0..1 to a point.
     """
+
+    fields = frozenset({"x", "y"})
 
     def __init__(self, target: Box, path, **kwargs):
         super().__init__(target, **kwargs)
@@ -255,6 +416,7 @@ class Animate(Animation):
     def __init__(self, target: Box):
         super().__init__(target)
         self.claims = target.claims
+        self.fields = None  # known at begin: the fields that differ
         self._calls: list[tuple[str, tuple, dict]] = []
         self._start: dict[str, float] = {}
         self._end: dict[str, float] = {}
@@ -287,6 +449,7 @@ class Animate(Animation):
         self._end = {
             f: getattr(ghost, f) for f in fields if getattr(ghost, f) != self._start[f]
         }
+        self.fields = frozenset(self._end)
 
     def interpolate(self, alpha: float) -> None:
         for field, end in self._end.items():

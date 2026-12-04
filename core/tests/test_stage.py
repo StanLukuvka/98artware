@@ -462,6 +462,107 @@ def test_render_leaves_the_vm_running_and_paused(tmp_path):
     assert after["running"] and after["paused"] and not after["busy"]
 
 
+# ---- window motion: Hop and Shake on the real image ----
+
+
+def _window_frames(session, tmp_path, construct):
+    """Render `construct(scene, out, log)` and return `(out, log)`.
+
+    After each frame is sent to the guest, `log` gets the window's (left, top, right,
+    bottom) as the guest reports it. A play has one entry per frame. `out` is a dict that
+    `construct` fills with the places and the log indexes it needs.
+    """
+    from art98.anim import Scene, render
+
+    out, log = {}, []
+
+    class Probe(Scene):
+        desktop = Desktop("blank")
+        output_fps = 24
+
+        def construct(self):
+            construct(self, out, log)
+
+        def _apply(self):
+            super()._apply()
+            watched = getattr(self, "watched", None)
+            if watched is not None:
+                log.append(win32.window_rect(self.guest, watched.hwnd))
+
+    render(Probe(), tmp_path / "motion.mp4", session=session)
+    return out, log
+
+
+def test_a_hop_at_24_fps_follows_the_curve_and_ends_at_rest(booted, tmp_path):
+    from art98.actions.window.motions import hop_offset
+    from art98.anim import Hop, Notepad
+
+    def construct(scene, out, log):
+        scene.watched = Notepad(at=(100, 100), size=(300, 200))
+        scene.add(scene.watched)
+        scene.pause(0.3)
+        out["rest"] = win32.window_rect(scene.guest, scene.watched.hwnd)
+        out["start"] = len(log)
+        scene.play(Hop(scene.watched))
+        out["end"] = len(log)
+
+    out, log = _window_frames(booted, tmp_path, construct)
+    rest_left, rest_top = out["rest"][:2]
+    hop = log[out["start"] : out["end"]]
+    assert len(hop) == 15  # 0.625 s at 24 fps
+    assert {left for left, _, _, _ in hop} == {rest_left}  # the left edge never moves
+    # The reference, scaled to a 30 px hop, for frames 1 to 12. Our curve is within
+    # 1.5 px of it, and each guest top is rounded to the pixel: 2 px in all.
+    reference = [16.36, 22.50, 25.91, 28.64, 29.32, 30, 30, 30, 30, 29.32, 26.59, 18.41]
+    for frame, (_, top, _, _) in enumerate(hop, start=1):
+        offset = rest_top - top
+        assert abs(offset - hop_offset(frame / 15, 30, True)) <= 0.5, frame
+        if frame <= 12:
+            assert abs(offset - reference[frame - 1]) <= 2.0, frame
+    assert hop[-1][:2] == out["rest"][:2]  # the hop ends at rest, to the pixel
+
+
+def test_a_shake_moves_the_window_and_ends_at_rest_on_the_guest(booted, tmp_path):
+    from art98.anim import Notepad, Shake
+
+    def construct(scene, out, log):
+        scene.watched = Notepad(at=(120, 120), size=(320, 220))
+        scene.add(scene.watched)
+        scene.pause(0.3)
+        out["rest"] = win32.window_rect(scene.guest, scene.watched.hwnd)
+        out["start"] = len(log)
+        scene.play(Shake(scene.watched, amplitude=4, duration=0.6))
+        out["end"] = len(log)
+        out["after"] = win32.window_rect(scene.guest, scene.watched.hwnd)
+
+    out, log = _window_frames(booted, tmp_path, construct)
+    rest = out["rest"]
+    shake = log[out["start"] : out["end"]]
+    assert len(shake) == 14  # 0.6 s at 24 fps
+    for left, top, right, bottom in shake:
+        assert abs(left - rest[0]) <= 4 and abs(top - rest[1]) <= 4
+        assert (right - left, bottom - top) == (rest[2] - rest[0], rest[3] - rest[1])
+    assert any(rect != rest for rect in shake[:-1])  # the window does move
+    assert shake[-1] == rest and out["after"] == rest
+
+
+def test_a_hop_and_a_resize_of_one_window_share_a_play_on_the_guest(booted, tmp_path):
+    from art98.anim import Hop, Notepad
+
+    def construct(scene, out, log):
+        scene.watched = Notepad(at=(100, 100), size=(300, 200))
+        scene.add(scene.watched)
+        scene.pause(0.3)
+        out["rest"] = win32.window_rect(scene.guest, scene.watched.hwnd)
+        scene.play(Hop(scene.watched), scene.watched.animate.resize(360, 240))
+        out["after"] = win32.window_rect(scene.guest, scene.watched.hwnd)
+
+    out, _ = _window_frames(booted, tmp_path, construct)
+    left, top, right, bottom = out["after"]
+    assert (right - left, bottom - top) == (360, 240)
+    assert out["after"][:2] == out["rest"][:2]  # back at rest, the new size
+
+
 # ---- drift: does the host's model of the screen match the guest? (experiments/drift/README.md, dev branch) ----
 
 
