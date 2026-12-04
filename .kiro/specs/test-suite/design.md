@@ -171,9 +171,9 @@ The other readers of the constant (`:270`, `:282`) already read it at call time.
   CI. This is owner decision 1 in the requirements.
 - **The hook order.** If a future pytest applies `-m` before `tryfirst` conftest hooks, area
   selection breaks. `test_suites.py` covers `-m anim` through `pytester`, so it would fail loudly.
-- **Moving the fakes** touches the files that `spec/desktop-options` (in flight) also edits, mainly
-  `test_desktop.py`'s `DesktopGuest`. `feat/desktop-options` also edits `test_stage.py`. So Tasks 1 and 2 run
-  after that branch merges (owner decision 4).
+- **Moving the fakes** touches `test_desktop.py`'s `DesktopGuest` and `test_stage.py`, which other
+  work also edits. Tasks 1 and 2 run last and re-read the fakes first (owner decision 4; desktop
+  options, once thought to be in flight, merged as #44 on 2026-11-23).
 
 ## Testing
 

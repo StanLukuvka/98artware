@@ -1,9 +1,9 @@
 # Tasks: test suite runs part by part
 
 Requirements and design approved by the owner on 2026-12-04.
-The owner decisions were answered on 2026-12-04. Under decision 4, Tasks 1 and 2 wait until
-`spec/desktop-options` has merged into `dev`, because its feature branch edits `test_desktop.py` and
-`test_stage.py`. No task touches `requirements.md`, `design.md`,
+The owner decisions were answered on 2026-12-04. Under decision 4, Tasks 1 and 2 run last. They
+were held for `spec/desktop-options`, but desktop options had already merged as #44 on 2026-11-23,
+so they can run now. No task touches `requirements.md`, `design.md`,
 `docs/status.md`, `.shortcuts.local`, `work/` or the VM. Nothing here runs `art98 up`,
 `art98 setup` or a VM test.
 
@@ -35,7 +35,7 @@ The owner decisions were answered on 2026-12-04. Under decision 4, Tasks 1 and 2
 | 3 | 6 | 4 |
 | 4 | 7 | 5, 6 |
 | 5 | 8 | 7 |
-| Later | 2, then 1 | 8, and `spec/desktop-options` merged into `dev` |
+| 6 | 2, then 1 | 8 |
 
 ## Tasks
 
@@ -52,8 +52,8 @@ The owner decisions were answered on 2026-12-04. Under decision 4, Tasks 1 and 2
   - Compare the two `FakeEngine` copies first. If they differ in behaviour, stop and report rather
     than merging.
   - Remove the `noqa: F401` fixture imports.
-  - Runs last, after `spec/desktop-options` has merged into `dev` (owner decision 4). Re-read
-    the fakes then, because that branch changes `DesktopGuest`.
+  - Runs last (owner decision 4). Re-read the fakes on current `dev` first, since `DesktopGuest`
+    has changed since the audit.
   - Also: remove the `xfail` from Task 4's import check. Update the stand-in guests' home in
     `AGENTS.md`, `CONTRIBUTING.md` "Writing tests" and `.kiro/steering/tests.md` to `fakes.py`,
     `vm_helpers.py` and `conftest.py`.
@@ -62,7 +62,7 @@ The owner decisions were answered on 2026-12-04. Under decision 4, Tasks 1 and 2
 
 - [ ] 2. Move the VM test helpers into `core/tests/vm_helpers.py`
   - Requirements: 4.4
-  - Runs after `spec/desktop-options` has merged into `dev` (owner decision 4), before Task 1.
+  - Runs before Task 1 (owner decision 4).
   - Files: new `core/tests/vm_helpers.py`; `test_stage.py`, `test_stage_scenes.py`,
     `test_stage_bigtext.py`.
   - Move `HERE`, `WORK`, `SETTINGS`, `attached` and the stage `pytestmark` list. Each stage file
