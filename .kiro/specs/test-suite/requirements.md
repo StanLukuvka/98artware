@@ -191,12 +191,13 @@ These are from the same audit and get their own specs:
 - `pytest-xdist` and `pytest-testmon`.
 - Selecting tests from `git diff` outside the Kiro hook. This spec adds no new tool for that.
 
-## Owner decisions needed at the requirements checkpoint
+## Owner decisions (answered 2026-12-04)
 
-1. **Default suite.** Should the plain run leave out slow tests too (`quick`, as written), or only
-   VM tests? Leaving out slow tests saves about 13 s per run, but a contributor who forgets
-   `--suite=unit` misses the ffmpeg and socket tests until CI.
-2. **Wine tests.** `test_agent_wine.py` skips without Wine, here and in CI. Is it a unit test (as
-   now) or a VM-like test that `quick` leaves out?
-3. **The slow threshold.** Is 0.3 s right, and should the list be fixed (as written) or measured
-   each run?
+1. **Default suite:** the plain run is `quick`, leaving out VM tests and slow tests, as written.
+2. **Wine tests:** `test_agent_wine.py` stays a unit test. `quick` and `unit` select it, and it
+   skips itself without Wine.
+3. **Slow list:** a fixed table of tests measured at 0.3 s or more.
+4. **Fakes move:** Tasks 1 and 2 (the moves) wait until `spec/desktop-options` has merged into
+   `dev`. Everything else can run now.
+5. **VM areas:** VM test files get no area marks. They are selected by `--suite=vm` with the
+   existing `stage` and `qemu` markers.

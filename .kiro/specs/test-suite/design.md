@@ -1,6 +1,6 @@
 # Design: test suite runs part by part
 
-Status: draft for the design checkpoint, written with the requirements. Both need the owner's
+Status: owner decisions answered 2026-12-04. The requirements and design still need the owner's
 approval before tasks run. No code is changed by this document.
 
 ## Overview
@@ -173,8 +173,8 @@ The other readers of the constant (`:270`, `:282`) already read it at call time.
 - **The hook order.** If a future pytest applies `-m` before `tryfirst` conftest hooks, area
   selection breaks. `test_suites.py` covers `-m anim` through `pytester`, so it would fail loudly.
 - **Moving the fakes** touches the files that `spec/desktop-options` (in flight) also edits, mainly
-  `test_desktop.py`'s `DesktopGuest`. Run this spec's Task 2 after that branch merges, or rebase it.
-  This is owner decision 4 below.
+  `test_desktop.py`'s `DesktopGuest`. `feat/desktop-options` also edits `test_stage.py`. So Tasks 1 and 2 run
+  after that branch merges (owner decision 4).
 
 ## Testing
 
@@ -185,8 +185,7 @@ The other readers of the constant (`:270`, `:282`) already read it at call time.
 - The hook's `areas_for`: plain unit tests in `test_suites.py`, which imports `hooks.py` by path,
   covering a shared file, an unknown file, a `.c` file, a test file and the docs-only case.
 
-## Owner decisions on the design
+## Owner decisions
 
-4. When to run the fakes move, relative to `spec/desktop-options` (see Risks).
-5. Should the stage files also get area marks? As written, they get none and are selected only by
-   `--suite=vm`.
+Answered on 2026-12-04; see the list at the end of `requirements.md`. Decision 4 puts the two moves
+last (Tasks 2 and 1 in `tasks.md`). Decision 5 means the stage files get no area marks.

@@ -1,7 +1,9 @@
 # Tasks: test suite runs part by part
 
-Not approved yet. Tasks run only after the owner approves `requirements.md` and `design.md`
-and answers their owner decisions. No task touches `requirements.md`, `design.md`,
+Not approved yet. Tasks run only after the owner approves `requirements.md` and `design.md`.
+The owner decisions were answered on 2026-12-04. Under decision 4, Tasks 1 and 2 wait until
+`spec/desktop-options` has merged into `dev`, because its feature branch edits `test_desktop.py` and
+`test_stage.py`. No task touches `requirements.md`, `design.md`,
 `docs/status.md`, `.shortcuts.local`, `work/` or the VM. Nothing here runs `art98 up`,
 `art98 setup` or a VM test.
 
@@ -28,11 +30,12 @@ and answers their owner decisions. No task touches `requirements.md`, `design.md
 
 | Wave | Tasks | Requires |
 | --- | --- | --- |
-| 1 | 1, 2, 3 | — |
-| 2 | 4, 5 | 1, 2, 3 |
+| 1 | 3, 5 | — |
+| 2 | 4 | 3 |
 | 3 | 6 | 4 |
 | 4 | 7 | 5, 6 |
 | 5 | 8 | 7 |
+| Later | 2, then 1 | 8, and `spec/desktop-options` merged into `dev` |
 
 ## Tasks
 
@@ -49,11 +52,17 @@ and answers their owner decisions. No task touches `requirements.md`, `design.md
   - Compare the two `FakeEngine` copies first. If they differ in behaviour, stop and report rather
     than merging.
   - Remove the `noqa: F401` fixture imports.
-  - Done when `UNIT` gives the baseline counts and `grep -rn "from test_" core/tests setup/tests`
-    finds only the stage files (Task 2 handles those).
+  - Runs last, after `spec/desktop-options` has merged into `dev` (owner decision 4). Re-read
+    the fakes then, because that branch changes `DesktopGuest`.
+  - Also: remove the `xfail` from Task 4's import check. Update the stand-in guests' home in
+    `AGENTS.md`, `CONTRIBUTING.md` "Writing tests" and `.kiro/steering/tests.md` to `fakes.py`,
+    `vm_helpers.py` and `conftest.py`.
+  - Done when `uv run python -m pytest --suite=unit -q` gives the same counts as before the move,
+    and Task 4's import check passes without its `xfail`.
 
 - [ ] 2. Move the VM test helpers into `core/tests/vm_helpers.py`
   - Requirements: 4.4
+  - Runs after `spec/desktop-options` has merged into `dev` (owner decision 4), before Task 1.
   - Files: new `core/tests/vm_helpers.py`; `test_stage.py`, `test_stage_scenes.py`,
     `test_stage_bigtext.py`.
   - Move `HERE`, `WORK`, `SETTINGS`, `attached` and the stage `pytestmark` list. Each stage file
@@ -81,20 +90,22 @@ and answers their owner decisions. No task touches `requirements.md`, `design.md
 
 - [ ] 4. `core/tests/test_suites.py`: tables, imports and selection
   - Requirements: 2.4, 4.4, and checks for 1.1–1.6
-  - Requires: 1, 2, 3
+  - Requires: 3
   - Files: new `core/tests/test_suites.py`; add it to `AREAS` as `meta`.
   - Tests:
     - every `test_*.py` under `core/tests` and `setup/tests` is in `AREAS` or `VM_FILES`, and the
       failure names the file;
     - every `SLOW` entry is a real node id or stem;
-    - no test module imports another `test_*` module (an `ast` scan);
+    - no test module imports another `test_*` module (an `ast` scan). Until Tasks 1 and 2 land, mark
+      this one test `xfail(strict=True)` with the reason "the fakes move is Tasks 1 and 2", so it shows
+      as expected to fail and turns red once it passes;
     - `pytester` cases for each suite, for `-m` narrowing, for the left-out line, and for a named
       VM file under `quick`.
   - Done when the tests pass, and each fails when its rule is broken by hand (say how you checked).
 
 - [ ] 5. `ATTACH_TIMEOUT` read at call time
   - Requirements: 5.1, 5.2, 5.3
-  - Requires: 1 (which edits `test_service.py`)
+  - Requires: nothing. Task 1 edits `test_service.py` later.
   - Files: `core/art98/container/service.py`, `core/tests/test_service.py`.
   - `_read_status(..., timeout=None)` resolves to `ATTACH_TIMEOUT` at call time. Add an elapsed-time
     bound under 2 s to `test_a_silent_listener_is_not_running_after_the_attach_timeout`.
@@ -121,8 +132,8 @@ and answers their owner decisions. No task touches `requirements.md`, `design.md
   - Files: `.github/workflows/tests.yml`, `AGENTS.md`, `CONTRIBUTING.md`,
     `.kiro/steering/tests.md`, `docs/tour.md` (only if it names the command).
   - CI runs `uv run python -m pytest --suite=unit -q`. Every place that names a test command uses
-    `pytest -q`, `--suite=unit` and `--suite=vm`, mentions `-m <area>`, and names `fakes.py` and
-    `vm_helpers.py` as the fakes' home. `test_stage_bigtext.py` joins every "Which tests need what"
+    `pytest -q`, `--suite=unit` and `--suite=vm`, and mentions `-m <area>`. Leave the stand-in
+    guests' home as it is. Task 1 updates it. `test_stage_bigtext.py` joins every "Which tests need what"
     table.
   - Done when `grep -rn -- "--ignore=core/tests" AGENTS.md CONTRIBUTING.md .kiro .github` finds
     nothing, and `test_anim_docs.py` passes.
@@ -150,6 +161,6 @@ and answers their owner decisions. No task touches `requirements.md`, `design.md
 | 1 Plain run is quick | 3, 4 |
 | 2 Areas and slow marks | 3, 4 |
 | 3 Stop hook by area | 6 |
-| 4 Shared fakes | 1, 2, 4 |
+| 4 Shared fakes | 4, then 2 and 1 |
 | 5 Attach timeout | 5 |
 | 6 Docs and CI agree | 7, 8 |
