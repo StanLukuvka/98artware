@@ -1204,7 +1204,7 @@ art98 render FILE [SCENE] [-o OUTPUT] [--section NAME] [--gif GIF] [--work DIR]
 | --- | --- | --- |
 | `FILE` | | The Python file. |
 | `SCENE` | | The scene class. Needed if the file has several. |
-| `-o`, `--output` | `<Scene>.mp4` | `.mp4`, or `.gif` for a GIF alone. |
+| `-o`, `--output` | `<Scene>.mp4` | `.mp4`, or `.gif` for a GIF alone. art98 makes the output's folder, and any missing parents, before the render starts. |
 | `--section` | | Play only this [section](#sections), from the capture an earlier full render made. The output defaults to `<Scene>-<name>.mp4`. |
 | `--gif` | | Write a GIF as well as the video. |
 | `--work` | `[vm] work` | The work folder. See [configuration](../setup/config.md). |

@@ -8,7 +8,7 @@ from pathlib import Path
 
 from art98.container.host import ContainerError, RemoteVM, open_channel
 from art98.container.serve import Server
-from art98.guest.protocol import frame, unframe
+from art98.guest.protocol import FrameError, frame, unframe
 from art98.guest.qemu import QemuError
 
 TOKEN = "s3cret-token"
@@ -96,7 +96,14 @@ class FakeSerial:
                 buffer += chunk
                 *lines, buffer = buffer.split(b"\n")
                 for line in lines:
-                    request_id, verb, *_ = unframe(line).split(b" ", 2)
+                    try:
+                        request_id, verb, *_ = unframe(line).split(b" ", 2)
+                    except FrameError:
+                        # The guest agent answers a bad frame with "! BADFRAME" and keeps
+                        # the link open (guest/call_proxy/agent.c, frame_valid). The
+                        # container's relay forwards bytes and never reads a line.
+                        conn.sendall(frame(b"! BADFRAME"))
+                        continue
                     if verb == b"PING":
                         # The tick count says which client this is.
                         conn.sendall(frame(b"%s OK %d 1" % (request_id, client)))

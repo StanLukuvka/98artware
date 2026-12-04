@@ -16,6 +16,7 @@ from ..output.recorder import (
     H264,
     LOSSLESS_SUFFIX,
     RecorderError,
+    make_folder,
     part_path,
     require_ffmpeg,
     run_ffmpeg,
@@ -75,6 +76,9 @@ def render(
     require_ffmpeg()
     if output.suffix == ".gif":
         gif, output = output, None
+    for target in (output, gif):  # the folders exist before any guest work
+        if target is not None:
+            make_folder(target)
     temp = Path(tempfile.mkdtemp(prefix="art98-render-")) if gif else None
     master = temp / "master.mkv" if temp else output
     named = output or Path(gif)

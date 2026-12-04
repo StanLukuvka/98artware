@@ -5,6 +5,15 @@ All notable changes to art98 are listed here. The format follows
 [semantic versioning](https://semver.org/). Before 0.1.0 the work was logged in
 [build history](docs/archive/build-history.md).
 
+## [0.4.1] - 2026-12-05
+
+### Fixed
+
+- `art98 render -o out/x.mp4` no longer fails at the end when the folder `out/` does not exist.
+  art98 makes the folder of the video, the GIF and a named clip before the render starts, and
+  `--remote` makes it before the scene is sent. A folder that can't be made is one error, raised
+  before any work.
+
 ## [0.4.0] - 2026-12-04
 
 A scene can be rendered on a remote art98 server. Nothing in 0.3.0 changes.
@@ -310,6 +319,7 @@ runs from a checkout with `uv run`.
 
 See [status](docs/status.md) for the open work.
 
+[0.4.1]: https://github.com/StanLukuvka/98artware/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/StanLukuvka/98artware/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/StanLukuvka/98artware/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/StanLukuvka/98artware/compare/v0.1.0...v0.2.0

@@ -15,6 +15,7 @@ from urllib.parse import quote, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .errors import Art98Error, MissingFile
+from .output.recorder import make_folder
 
 POLL_SECONDS = 2.0  # tests patch this
 DEFAULT_LIMIT = 900.0
@@ -160,6 +161,7 @@ def render(
     if len(source) > MAX_SCENE_BYTES:
         raise RemoteError(f"{file} is over {MAX_SCENE_BYTES // 1024} KB: too big")
     output = output or Path(f"{scene_name or file.stem}.mp4")
+    make_folder(output, RemoteError)  # before the scene is sent, not after it renders
     fields = [("scene", file.name, source)]
     if scene_name:
         fields.append(("name", None, scene_name.encode()))

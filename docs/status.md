@@ -1,7 +1,7 @@
 # Status
 
-Last updated 2026-12-04. Release 0.2.0 is out (2026-11-16), and 0.3.0 is next. This page says what
-works, what is open and which bugs are on hold. The dated build diary is in
+Last updated 2026-12-05. Release 0.4.1 is out (2026-12-05), after 0.3.0 and 0.4.0 on 2026-12-04. This page says
+what works, what is open and which bugs are on hold. The dated build diary is in
 [build history](archive/build-history.md); release notes are in the [changelog](../CHANGELOG.md).
 
 ## What works
@@ -24,6 +24,7 @@ works, what is open and which bugs are on hold. The dated build diary is in
 | Window motions | Built (#49, #54). `Hop` and `Shake` move a real window each frame. Two motions on one field of a window in one `play` raise an error | [Window motion](scenes/animations.md#window-motion) |
 | Desktop colour and wallpaper | Built. `Backdrop` and a state's `desktop` (colour, wallpaper, style). A wallpaper reaches the guest on a CD in drive D: | [Colour and wallpaper](design/state-and-action.md#desktop-colour-and-wallpaper) |
 | CLI and checks | Errors from `art98` print one clean line, not a traceback. Every error art98 raises on purpose inherits `Art98Error` (`errors.py`). Warnings say when the image or guest programs are older than the code (`container/freshness.py`). `art98 doctor` works on a host that has only a container engine and ffmpeg. CI runs `ruff check`, `ruff format --check` and the unit tests on Python 3.11 and 3.13 on each push and pull request (`.github/workflows/tests.yml`) | [CLI](setup/cli.md) |
+| Remote rendering | Built (#61), in 0.4.0. `art98 render --remote FILE`, or `ART98_REMOTE`, sends one scene file to an art98 server and saves the MP4 it returns. No GIF and no `--section` over a remote | [Rendering on a remote server](setup/config.md#rendering-on-a-remote-server) |
 | Argument checks | A scene author's argument mistake is Python's own error when Python rejects the argument at once. It is a `UsageError`, with a message that says what to pass, when a wrong value would fail late, fail confusingly or not fail at all (#53) | [Decisions](design/decisions.md) |
 | Test suites | `pytest` runs the quick suite by default. `--suite=unit` is what CI runs, `--suite=vm` needs the running VM, and `-m` picks one area (#55) | [Tests](../CONTRIBUTING.md#tests) |
 | Container | Built: the VM service in `core/art98/container/`, `art98 up` and the Dockerfile in `setup/`. `art98 up` builds the image and runs setup, then stops; `art98 vm start` runs one long-lived VM container that `render` and `ping` attach to. Tested on rootful Docker 29.9 and rootless Podman. Tested from scratch: about 23 minutes, and its image renders the same frames as the host-built one | [Container](design/container.md) |
@@ -36,11 +37,13 @@ Audio is deferred. art98 is video only.
 
 ### Next
 
-1. **Release 0.3.0.** The [release checklist](release-checklist.md) is the list for it. The
-   `RETIRED` rule there holds `pointer_visible` through 0.3.0, as the owner decided.
+No release is planned yet. The [release checklist](release-checklist.md) is the list for the next
+one.
 
-Open for 0.3.0:
-
+- **`pointer_visible` in `RETIRED`.** The owner held it through 0.3.0 and it is still refused, with
+  the new form named, in 0.4.0. The rule says `RETIRED` holds only names retired since the last
+  release, but agents working from older scene guides still write the old name, and without the
+  entry it would be ignored silently. Removing it is the owner's call.
 - **Remove `legacy.py`.** It waits on the Hermes plugin's `main` getting the version bump. Until
   then the old names stay.
 - **Paint and Minesweeper as state apps.** Only Picture and Notepad can be opened from a state
