@@ -148,7 +148,7 @@ def container_warning(
     return []
 
 
-def stale_warnings(work: Path | str, root: Path = ROOT) -> list[str]:
+def stale_warnings(root: Path = ROOT) -> list[str]:
     """What is out of date, one line each. [] when all is current or unknowable."""
     guest = root / "guest"
     if not guest.is_dir():
@@ -194,6 +194,6 @@ def agent_warnings(bridge, root: Path = ROOT) -> list[str]:
     ]
 
 
-def warn(work) -> None:
-    for line in stale_warnings(work):
+def warn() -> None:
+    for line in stale_warnings():
         print(f"warning: {line}", file=sys.stderr)

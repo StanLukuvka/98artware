@@ -136,7 +136,7 @@ def _guarded(run, extra: tuple = ()):
 
 def cmd_ping(args) -> int:
     settings = load(args.work)
-    freshness.warn(settings.work_dir)
+    freshness.warn()
     with service.attach(settings, revert=False, wait=args.wait) as session:
         for line in freshness.agent_warnings(session.bridge):
             print(f"warning: {line}", file=sys.stderr)
@@ -155,6 +155,8 @@ def _load_scene(path: Path, name: str | None) -> type:
     module_name = f"art98_scene_{path.stem}"
     sys.path.insert(0, str(path.resolve().parent))
     spec = importlib.util.spec_from_file_location(module_name, path)
+    if spec is None or spec.loader is None:
+        raise SystemExit(f"error: {path} is not a Python file")
     module = importlib.util.module_from_spec(spec)
     # Registered so a scene can find its own file, for state paths beside it.
     sys.modules[module_name] = module
@@ -179,7 +181,7 @@ def cmd_render(args) -> int:
 
     scene = _load_scene(args.file, args.scene)
     settings = load(args.work)
-    freshness.warn(settings.work_dir)
+    freshness.warn()
     given = {
         "fps": args.gif_fps,
         "colors": args.gif_colors,
@@ -279,7 +281,7 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
 
     commands.add_parser("doctor", help="check the host tools").set_defaults(
-        run=cmd_doctor
+        run=_guarded(cmd_doctor)
     )
 
     command = commands.add_parser("setup", help="build the prepared Windows 98 image")
@@ -418,7 +420,7 @@ def main(argv: list[str] | None = None) -> int:
         default=READY_TIMEOUT,
         help=f"seconds to wait for the guest agent after boot (default {READY_TIMEOUT:g})",
     )
-    command.set_defaults(run=cmd_serve)
+    command.set_defaults(run=_guarded(cmd_serve))
 
     args = parser.parse_args(argv)
     return args.run(args)

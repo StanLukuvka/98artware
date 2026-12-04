@@ -33,7 +33,7 @@ def fake_attach(*args, **kwargs):
 
 @pytest.fixture(autouse=True)
 def quiet(monkeypatch):
-    monkeypatch.setattr(cli.freshness, "warn", lambda *a: None)
+    monkeypatch.setattr(cli.freshness, "warn", lambda: None)
     monkeypatch.setattr(cli.freshness, "agent_warnings", lambda *a: [])
     monkeypatch.setattr(cli.service, "attach", fake_attach)
     monkeypatch.delenv("ART98_TRACE", raising=False)
@@ -402,7 +402,7 @@ def test_ping_warns_about_stale_programs_before_the_error(
     monkeypatch.setattr(
         freshness,
         "stale_warnings",
-        lambda work: REAL_STALE(work, root=root),
+        lambda: REAL_STALE(root=root),
     )
 
     def attach(*args, **kwargs):
@@ -448,3 +448,29 @@ def test_a_scene_outside_its_folder_can_import_helpers(tmp_path):
 
     root = Path(__file__).resolve().parents[2]
     assert Path(helpers.__file__) == root / "recipes" / "helpers" / "__init__.py"
+
+
+def test_a_non_python_scene_file_is_one_error_line(tmp_path):
+    path = tmp_path / "scene.txt"
+    path.write_text(SCENE)
+    with pytest.raises(SystemExit) as stop:
+        cli.main(["render", str(path)])
+    assert str(stop.value) == f"error: {path} is not a Python file"
+
+
+def test_an_art98_error_from_doctor_is_one_error_line(monkeypatch, capsys):
+    def doctor_rows():
+        raise ContainerError("doctor broke")
+
+    monkeypatch.setattr("art98_setup.builder.doctor", doctor_rows)
+    assert cli.main(["doctor"]) == 1
+    assert capsys.readouterr().err == "error: doctor broke\n"
+
+
+def test_an_art98_error_from_serve_is_one_error_line(monkeypatch, capsys):
+    def serve(work, **kwargs):
+        raise ContainerError("serve broke")
+
+    monkeypatch.setattr("art98.container.serve.run", serve)
+    assert cli.main(["serve"]) == 1
+    assert capsys.readouterr().err == "error: serve broke\n"

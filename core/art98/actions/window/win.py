@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
+from typing import ClassVar
 
 from ...base.props import Prop, Spot
 from ...base.vectors import DR, Vec
@@ -31,6 +32,9 @@ class Win(Prop):
 
     command: str | None = None
     window_class: str | None = None
+    # True for a window that must be closed with Close before a section ends, because a
+    # state can't capture it (Dialog, Screensaver).
+    closes_before_capture: ClassVar[bool] = False
     # The constructor keyword a state's `open` file is passed as.
     open_keyword: str | None = None
     # Extra state window fields this program accepts (see `state.py`).
@@ -60,10 +64,19 @@ class Win(Prop):
         )
         return cls(window.title, at=window.at, size=window.size, **opened)
 
+    def capture_problem(self) -> str | None:
+        """Why this window can't go in a state file, or None when it can. `to_state` raises
+        this message, and a capture asks every top-level window before it cuts a clip."""
+        if self.closes_before_capture:
+            return f"{self._name()} can't be captured: close it with Close(...) before the section ends"
+        if type(self).to_state is Win.to_state:
+            return f"{type(self).__name__} can't be captured yet"
+        return None
+
     def to_state(self, files: Path) -> dict:
         """The state file's JSON for this window. Files it needs are written under
         `files/windows/<id>/`, and named relative to `files.parent`, the state file's folder."""
-        raise UsageError(f"{type(self).__name__} can't be captured yet")
+        raise UsageError(self.capture_problem())
 
     def _state_base(self) -> dict:
         """What every `to_state` has: app, live title, normal place and show state."""

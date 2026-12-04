@@ -122,11 +122,15 @@ The plumbing under every scene. Read in this order, bottom up:
   `boot_local` and `private_stage` run QEMU on the host, for experiments only.
 - [ ] [disc.py](../core/art98/guest/disc.py): builds the small CD image that carries a wallpaper to the
   guest, and waits for the drive to show it.
+- [ ] [icons.py](../core/art98/guest/icons.py): turns a host .ico or 32x32 .png into the one icon Windows 98
+  draws well as a desktop icon. Pure Python, so a bad file fails on the host.
+- [ ] [text_mask.py](../core/art98/guest/text_mask.py): BigText's stage 1. Windows draws one line of text
+  off-screen, and Python reads the bits back as a 1-bit mask.
 - [ ] [recorder.py](../core/art98/output/recorder.py): `Recorder`, frames to clips with `cut()`.
   `output/__init__.py` and `guest/__init__.py` only describe their folders.
 - [ ] [gif.py](../core/art98/output/gif.py): `write_gif`, `GifOptions` and the GIF defaults, kept out of `anim/` so the CLI can read them.
 - [ ] [state.py](../core/art98/state.py): the JSON state files for a starting desktop.
-- [ ] [desktop.py](../core/art98/desktop.py): the blank start, a black, empty screen after each revert.
+- [ ] [desktop.py](../core/art98/desktop.py): `Desktop` and its options, and the blank start: a black, empty screen after each revert.
 - [ ] [settings.py](../core/art98/settings.py): reads `art98.toml`.
 - [ ] [legacy.py](../core/art98/legacy.py): old names kept for the Hermes agent plugin only. Scenes and
   docs use the current ones; delete it when the plugin is updated.
@@ -149,13 +153,16 @@ What a scene author imports with `from art98.anim import *`.
 - [ ] [units.py](../core/art98/base/units.py): the one home of pixel, frame and progress math.
 - [ ] [space.py](../core/art98/base/space.py): `DesktopSpace`, the screen, work area and metrics every
   window action places against.
+- [ ] [bigtext_image.py](../core/art98/base/bigtext_image.py): BigText's stage 2. Scales the line masks into one 1-bit BMP.
 - [ ] [backdrop.py](../core/art98/actions/backdrop.py): `Backdrop`, the desktop colour.
+- [ ] [desktop_icon.py](../core/art98/actions/desktop_icon.py): `DesktopIcon`, a fake icon on the desktop.
 - [ ] [pointer.py](../core/art98/actions/pointer.py): the pointer, and moves, clicks, drags and strokes.
 - [ ] [keyboard.py](../core/art98/actions/keyboard.py): typing and key presses.
 - [ ] [win.py](../core/art98/actions/window/win.py): a real window or control as a prop.
 - [ ] [commands.py](../core/art98/actions/window/commands.py): minimize, maximize, restore, close, and `Teleport`.
   `window/__init__.py` and `actions/__init__.py` only list what each folder holds.
 - [ ] [menu.py](../core/art98/actions/window/menu.py): open a window's menu and pick an item.
+- [ ] [motions.py](../core/art98/actions/window/motions.py): `Hop` and `Shake`, window motions made of real window moves.
 - [ ] [picture.py](../core/art98/actions/programs/picture.py): the picture window.
 - [ ] [notepad.py](../core/art98/actions/programs/notepad.py): Notepad as a program. Programs live in
   `actions/programs/`, one file each, and subclass `Win`. `programs/__init__.py` exports them.
@@ -165,6 +172,7 @@ What a scene author imports with `from art98.anim import *`.
 - [ ] [paint.py](../core/art98/actions/programs/paint.py): Paint, with targets for its tools, palette and canvas.
 - [ ] [minesweeper.py](../core/art98/actions/programs/minesweeper.py): Minesweeper, which can read its mines and win.
 - [ ] [screensaver.py](../core/art98/actions/programs/screensaver.py): a screensaver, started with /s.
+- [ ] [bigtext.py](../core/art98/actions/programs/bigtext.py): `BigText`, Windows' own text at a whole-number scale, in a Picture window.
 - [ ] [setstate.py](../core/art98/anim/setstate.py): applies a state and checks it took (`Scene.set_state`
   calls it).
 - [ ] [renderer.py](../core/art98/anim/renderer.py): VM, recorder, output file.
@@ -221,6 +229,8 @@ says which tests a change needs. Tests that need QEMU, Wine or the prepared imag
 - [ ] [test_stage_scenes.py](../core/tests/test_stage_scenes.py): several scenes rendered in one attach
   each start from a fresh `ready` desktop. Needs the VM, like `test_stage.py`.
 - [ ] [conftest.py](../core/tests/conftest.py): pins test scenes to the stock desktop.
+- [ ] [conftest.py](../conftest.py): test selection for the whole repository: the `--suite` option and the `slow` mark.
+- [ ] [suites.py](../core/tests/suites.py): which tests each suite runs: the areas, the VM files and the slow tests.
 
 ## 8. Samples and experiments
 

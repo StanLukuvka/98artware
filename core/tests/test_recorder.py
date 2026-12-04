@@ -692,3 +692,41 @@ def test_render_records_on_a_given_session_and_does_not_close_it(session, tmp_pa
     out = render_module.render(Cutting(), tmp_path / "out.mp4", session=session)
     assert frames(out) == 6
     assert not getattr(session, "closed", False)
+
+
+def test_a_clip_named_with_a_dash_reaches_ffmpeg_as_an_absolute_path(
+    session, tmp_path, monkeypatch
+):
+    commands = []
+
+    class FakePopen:
+        def __init__(self, command, stdin=None, stderr=None):
+            commands.append(command)
+            self.stdin = open(command[-1], "wb")  # noqa: SIM115
+
+        def wait(self):
+            return 0
+
+    monkeypatch.setattr(recorder_module.subprocess, "Popen", FakePopen)
+    monkeypatch.chdir(tmp_path)
+    with session.record(Path("-a.mp4"), 10) as video:
+        video.frame()
+    assert commands[0][-1] == str((tmp_path / "-a.part.mp4").resolve())
+    assert Path(commands[0][-1]).is_absolute()
+
+
+def test_a_gif_source_named_with_a_dash_reaches_ffmpeg_as_an_absolute_path(
+    tmp_path, monkeypatch
+):
+    seen = []
+
+    def run(command, **kwargs):
+        seen.append(command)
+        return subprocess.CompletedProcess(command, 1, "", "stop")
+
+    monkeypatch.setattr(recorder_module.subprocess, "run", run)
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(RecorderError):
+        write_gif(Path("-in.mkv"), tmp_path / "out.gif", GifOptions())
+    source = seen[0][seen[0].index("-i") + 1]
+    assert source == str((tmp_path / "-in.mkv").resolve())

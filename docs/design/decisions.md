@@ -213,7 +213,7 @@ format and read by the same reader. A full render captures one at each section b
   So the state is only for a still starting point, and the script stays as free as a Manim
   script.
 - **JSON, by hand,** because it is easy to write and read, and it can hold things props can't
-  (a wallpaper, later icons and the tray).
+  (a wallpaper, icons, and the tray once it is built).
 - **Checked whole, before the guest is touched,** so every mistake in a file is listed at once
   and a bad file never leaves a half-made desktop. Unknown fields fail.
 - **Files by path and `sha256`,** so a state can open a finished drawing or a text file and a
@@ -425,7 +425,7 @@ that matters. The scene line points at the user's own code. Stale builds caused 
 failures, so they are flagged before a render.
 
 **For new work.** Give a user-facing failure its own exception class with a message that says
-what to do next (for example "run `art98 vm start`"), and make it inherit `Art98Error` (`art98/errors.py`), which `cli.py` catches. A scene author's mistake is a `UsageError` (a `ValueError`; `NotFound` is also a `KeyError`), a guest that did something unexpected is a `GuestError` (a `RuntimeError`), and a missing file is a `MissingFile` (a `FileNotFoundError`). `test_errors.py` fails on an error that doesn't.
+what to do next (for example "run `art98 vm start`"), and make it inherit `Art98Error` (`art98/errors.py`), which `cli.py` catches. A scene author's argument mistake is a plain Python exception when Python rejects the argument at once, on the author's own line. It is a `UsageError` (a `ValueError`; `NotFound` is also a `KeyError`) when a wrong value would fail late, fail somewhere confusing, or not fail at all. A guest that did something unexpected is a `GuestError` (a `RuntimeError`), and a missing file is a `MissingFile` (a `FileNotFoundError`). `test_errors.py` fails on an error that doesn't.
 `test_cli.py` checks the exact stderr.
 
 ## 18. Measure on the real image, keep the probes
@@ -499,7 +499,7 @@ A window drawn over the desktop would have to imitate Explorer's look, and a fol
 | `FadeIn`, `FadeOut` | Not possible honestly: Windows 98 has no window opacity |
 | Holding the desktop after a render so more actions can run without a restore | Designed in [state and action](state-and-action.md#holding), not built. The VM is paused at the last frame, and the next attach reverts |
 | `--section` | Built: see [decision 7](#7-states-are-static-and-hand-written-actions-are-free-python) |
-| Desktop icons and the tray in a state, `Dialog`, `Paint` and `Minesweeper` in a state or a capture | Not built |
+| The tray in a state, `Dialog`, `Paint` and `Minesweeper` in a state or a capture | Not built |
 | Audio | Deferred |
 | Programs outside base Windows 98 SE, a plugin system | Out of scope |
 | Animated desktop icons, widescreen output | Out of scope for now |

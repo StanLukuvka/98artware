@@ -70,7 +70,7 @@ def run_ffmpeg(
     part = part_path(output)
     try:
         result = subprocess.run(  # noqa: PLW1510
-            ["ffmpeg", "-y", "-loglevel", "error", *args, str(part)],
+            ["ffmpeg", "-y", "-loglevel", "error", *args, str(part.resolve())],
             capture_output=True,
             text=True,
         )
@@ -360,7 +360,7 @@ class Recorder:
                     "-i",
                     "-",
                     *codec,
-                    str(part_path(self.path)),
+                    str(part_path(self.path).resolve()),
                 ],
                 stdin=subprocess.PIPE,
                 stderr=self._log,

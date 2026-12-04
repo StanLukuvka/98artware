@@ -454,3 +454,15 @@ def test_install_gives_up_when_windows_never_comes_up(tmp_path, monkeypatch):
     monkeypatch.setattr(builder.Setup, "_machine", lambda self: "pc")
     with pytest.raises(builder.SetupError, match="after 2 boots"):
         install_step.install(wizard_tool(tmp_path, monkeypatch))
+
+
+def test_a_missing_tool_is_a_setup_error_that_says_to_run_doctor(monkeypatch):
+    def run(*args, **kwargs):
+        raise FileNotFoundError(2, "No such file", args[0])
+
+    monkeypatch.setattr(builder.subprocess, "run", run)
+    with pytest.raises(
+        builder.SetupError, match="qemu-img not found; run `art98 doctor`"
+    ) as error:
+        builder.run_command("qemu-img", "--version")
+    assert error.value.__suppress_context__ and error.value.__cause__ is None

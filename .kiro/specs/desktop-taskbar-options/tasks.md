@@ -1,5 +1,8 @@
 # Tasks: desktop options
 
+> Shipped in PR #44. The code's names changed after this list was written (for example Parts
+> became Desktop options, and pointer_visible was retired). This list is kept as written.
+
 Design approved 2026-11-20, with every owner decision and the review fixes at the end of
 `design.md`. No task touches `requirements.md`, `design.md`, `docs/status.md`, `work/`, prep, the
 answer file, `ready.py`, the `ready` snapshot, or the display-mode path in

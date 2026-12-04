@@ -26,6 +26,7 @@ class Screensaver(Win):
     """
 
     window_class = "WindowsScreenSaverClass"
+    closes_before_capture = True
     NAMES = (
         "3D Flower Box",
         "3D Flying Objects",

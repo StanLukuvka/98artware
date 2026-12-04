@@ -74,6 +74,9 @@ written for 0.2.0 needs edits; see "Changed" and "Removed".
   at overlapping times, including inside groups, with `UsageError`. Two `.animate` shifts of one
   window in one `play` were allowed before and now raise. A shift and a resize still share a
   play. See [Two motions on one window](docs/scenes/animations.md#two-motions-on-one-window).
+- Code between `section()` calls that opens, closes or moves a window now raises `UsageError`, as
+  frames and props already did. The check compares the guest's visible top-level windows at each
+  section boundary.
 
 ### Removed
 
@@ -104,6 +107,17 @@ written for 0.2.0 needs edits; see "Changed" and "Removed".
   fires after a commit, move or unpack that left the agent unchanged.
 - A Dialog whose text or title isn't a str now gets a UsageError that says so, instead of a
   TypeError from inside art98.
+
+### Known limits
+
+- In a solo section run, the taskbar clock can show another minute, and a caret can blink at a
+  different point, from the full run.
+- Notepad's horizontal scroll range is not captured, so a solo section can differ in that bar.
+- A prop kept in `self.<attr>` by an earlier section is missing in a solo run. Rebuild it in the
+  section method with `prop(id)`.
+- A wallpaper set by a raw guest call is not captured.
+- Agent frames over 16384 bytes are truncated.
+- Pending calls are not failed when the agent crashes.
 
 ## [0.2.0] - 2026-11-16
 

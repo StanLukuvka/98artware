@@ -44,6 +44,7 @@ AREAS = {
     "test_picture": "actions",
     "test_programs": "actions",
     "test_protocol": "guest",
+    "test_qemu_lifecycle": "guest",
     "test_recorder": "output",
     "test_scene_deps_properties": "anim",
     "test_serve": "serve",

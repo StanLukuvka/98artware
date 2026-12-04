@@ -20,7 +20,7 @@ from ..guest.qemu import QemuError
 from ..session import SNAPSHOT, ImageMissing, Session
 from ..settings import CONTAINER_VNC_PORT, Settings, load
 from . import compose
-from .compose import socket_dir
+from .compose import socket_base, socket_dir
 from .freshness import container_warning, inspect_created
 from .host import (
     START_TIMEOUT,
@@ -159,7 +159,22 @@ def start(settings: Settings | None = None, *, engine=None, log=print) -> None:
         with os.fdopen(fd, "w") as handle:
             handle.write(secrets.token_hex(32))
     if transport_name(settings.transport) == "unix":
-        socket_dir(settings).mkdir(parents=True, mode=0o700)
+        folder = socket_dir(settings)
+        base, fallback = socket_base()
+        if fallback:
+            base.mkdir(mode=0o700, exist_ok=True)
+            info = base.lstat()
+            if (
+                base.is_symlink()
+                or not base.is_dir()
+                or info.st_uid != os.getuid()
+                or info.st_mode & 0o022
+            ):
+                raise ServiceError(
+                    f"{base} is not a folder of yours that others can't write to; "
+                    f"set XDG_RUNTIME_DIR, or remove {base}"
+                )
+        folder.mkdir(parents=True, mode=0o700)
 
     def fail(error: ServiceError) -> ServiceError:
         logs = compose.run(engine, settings, "logs", "--tail", "20", "vm", check=False)

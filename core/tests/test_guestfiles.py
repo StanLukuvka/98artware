@@ -102,3 +102,9 @@ def test_a_label_with_a_reserved_character_gets_the_name_rule_message():
 
 def test_a_dos_device_label_is_refused_by_the_name_rule():
     assert guestfiles.label_problem("CON") == guestfiles.name_problem("CON")
+
+
+def test_a_directory_given_as_a_host_file_is_a_missing_file_that_says_so(tmp_path):
+    with pytest.raises(MissingFile, match="is not a readable file") as error:
+        guestfiles.read_host_file(tmp_path)
+    assert str(tmp_path) in str(error.value)

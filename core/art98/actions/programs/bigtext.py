@@ -66,15 +66,23 @@ class BigText(Picture):
     ) -> None:
         # Every check runs before the guest is touched, so a bad argument leaves
         # no window and no guest call behind.
-        if type(text) is not str:
+        if not isinstance(text, str):
             raise UsageError(f"BigText text must be a str, not {type(text).__name__}")
         lines = split_lines(text)
-        if type(font_size) is not int or font_size not in text_mask.FONT_HEIGHTS:
+        if (
+            isinstance(font_size, bool)
+            or not isinstance(font_size, int)
+            or font_size not in text_mask.FONT_HEIGHTS
+        ):
             raise UsageError(
                 f"BigText font_size {font_size!r} is not a size MS Sans Serif has: "
                 "use one of 8, 10, 12, 14, 18 or 24"
             )
-        if type(font_scale) is not int or font_scale < 1:
+        if (
+            isinstance(font_scale, bool)
+            or not isinstance(font_scale, int)
+            or font_scale < 1
+        ):
             raise UsageError(
                 f"BigText font_scale {font_scale!r} must be a whole number from 1: "
                 "use an int such as 6"
@@ -109,8 +117,9 @@ class BigText(Picture):
             )
             for line in self._lines
         ]
-        bmp_data, image_size = bigtext_image.make_bmp(masks, self._font_scale)
-        outer = win32.frame_size(scene.guest, *image_size)
+        # Check the size before the bitmap is built: a big scale makes it slow and large.
+        width, height = bigtext_image.image_size(masks, self._font_scale)
+        outer = win32.frame_size(scene.guest, width, height)
         # Raise a narrow window to Windows' minimum track size, so it opens without a warning.
         outer = tuple(map(max, outer, scene.space.metrics.min_track))
         left, top, right, bottom = scene.work_area
@@ -120,6 +129,7 @@ class BigText(Picture):
                 f"the big text window needs {outer[0]}x{outer[1]} pixels, but the work area "
                 f"is {area_w}x{area_h}: lower font_scale or shorten the text"
             )
+        bmp_data, image_size = bigtext_image.make_bmp(masks, self._font_scale)
         self._size = outer
         self.image = Path(BMP_NAME)
         self._image_data = bmp_data

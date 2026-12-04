@@ -97,7 +97,7 @@ hides them again if they were hidden. Setting a wallpaper doesn't bring them or 
 back, so it needs no such step. Numbers: [README-p2](https://github.com/StanLukuvka/98artware/blob/dev/experiments/dialog-storm/README-p2.md)
 and [README-p3](https://github.com/StanLukuvka/98artware/blob/dev/experiments/dialog-storm/README-p3.md).
 
-`icons` and `tray` are still later.
+`tray` is still later.
 
 ## A scene
 
@@ -188,8 +188,9 @@ captures.
 
 - **`get_state` reads the props, not the desktop.** Each window prop writes its own entry, from
   the live window: the title as it is, and the normal rectangle whatever its `show`. So every
-  window needs an `id`, and `Dialog`, `Paint` and `Minesweeper` can't be captured yet. A window
-  that is not a prop is an error, not something missed (below).
+  window needs an `id`. `Paint` and `Minesweeper` can't be captured yet, and `Dialog` and
+  `Screensaver` must be closed with `Close(...)` first. A window that is not a prop is an error,
+  not something missed (below).
 - **Every window is tracked.** `check_tracking` runs after every `play`, `wait` and
   `wait_until`, and at the end of a run. A visible window that is not the desktop's or a prop's
   raises `UntrackedWindow`. A prop's window that went without `Close` raises `ImplicitClose`:
@@ -203,7 +204,8 @@ captures.
   scroll bar can too: the Edit keeps the widest line it ever had, and a capture can't restore it.
   A prop kept in `self.<attr>` by an earlier section doesn't exist in a solo run.
 - **No code between sections.** It would run in a full render and be skipped in a solo one, so
-  `section()` raises `UsageError` if frames were recorded or props added between two sections.
+  `section()` raises `UsageError` if frames were recorded, props added, or a visible top-level window
+  opened, closed, moved or resized between two sections.
 
 ## Recorder
 

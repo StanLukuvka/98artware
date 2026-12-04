@@ -80,8 +80,10 @@ class Hop(Animation):
             raise UsageError(
                 f"Hop needs a window, not {type(target).__name__}: use a Win subclass"
             )
-        if height <= 0:
-            raise UsageError(f"Hop height {height} must be more than 0 guest px")
+        if not math.isfinite(height) or height <= 0:
+            raise UsageError(
+                f"Hop height {height} must be a finite number of guest px, more than 0"
+            )
         super().__init__(target, **kwargs)
         self.height = height
         self.bounce = bounce
@@ -116,7 +118,7 @@ class Shake(Animation):
     rate_func = staticmethod(linear)
 
     def __init__(
-        self, target, *, amplitude=3, duration=0.6, axes="xy", seed=SEED, **kwargs
+        self, target, *, amplitude=3, duration=None, axes="xy", seed=SEED, **kwargs
     ):
         if not isinstance(target, Win):
             raise UsageError(
@@ -132,9 +134,13 @@ class Shake(Animation):
             )
         if axes not in ("x", "y", "xy"):
             raise UsageError(f"Shake axes {axes!r} must be 'x', 'y' or 'xy'")
-        if duration < 0:
-            raise UsageError(f"Shake duration {duration} must not be negative")
-        kwargs.setdefault("run_time", duration)
+        if duration is not None:
+            if "run_time" in kwargs:
+                raise UsageError("Shake takes duration or run_time, not both: pass one")
+            if duration < 0:
+                raise UsageError(f"Shake duration {duration} must not be negative")
+            kwargs["run_time"] = duration
+        kwargs.setdefault("run_time", 0.6)
         super().__init__(target, **kwargs)
         self.amplitude = amplitude
         self.axes = axes

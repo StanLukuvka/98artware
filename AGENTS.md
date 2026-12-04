@@ -116,9 +116,10 @@ which leaves out the VM files. Which tests a change needs:
 | --- | --- |
 | `core/art98/anim/` | What scenes import (`from art98.anim import *`). `scene.py` is `Scene`; `setstate.py` applies and checks a state on the guest (`Scene.set_state` runs the Set); `renderer.py` is `render()` |
 | `core/art98/base/` | Building blocks with no guest I/O of their own: `Animation` and groups, rate functions, vectors, `Box`/`Prop`/`Spot`, `DesktopSpace` (`space.py`) |
-| `core/art98/actions/` | Action families: `pointer.py`, `keyboard.py`, `backdrop.py`, `window/` (`Win`, commands, `Menu`) and `programs/` (one file per program, each a `Win` subclass, `Picture` included) |
+| `core/art98/actions/` | Action families: `pointer.py`, `keyboard.py`, `backdrop.py`, `desktop_icon.py` (`DesktopIcon`, a fake icon on the desktop), `window/` (`Win`, commands, `Menu`) and `programs/` (one file per program, each a `Win` subclass, `Picture` included) |
 | `core/art98/guest/` | The Python side of talking to the VM (not the C programs in the top-level `guest/`): `qemu.py`, `bridge.py`, `protocol.py`, `win32.py`, `guestfiles.py`, `disc.py` |
 | `core/art98/guest/win32.py` | Win32 constants and small named guest reads. Put a new constant or a repeated guest read here, not inline |
+| `core/art98/guest/icons.py` | Turns a host `.ico` or 32x32 `.png` into the one icon Windows 98 draws well as a desktop icon. Pure Python |
 | `core/art98/guest/bridge.py`, `protocol.py` | The host side of the agent protocol. Transport only |
 | `core/art98/session.py` | `Session`: a VM and a bridge, with `revert`. `boot_local`/`stage` are host QEMU for experiments only |
 | `core/art98/container/` | The VM service: `service.py` has `start`, `stop`, `status`, and `attach()` for Python callers; `serve.py` runs inside the container (`entry.py` is its entry point), `host.py` and `compose.py` are on the host, `freshness.py` warns about an old image |
@@ -127,8 +128,8 @@ which leaves out the VM files. Which tests a change needs:
 | `core/art98/output/` | `recorder.py` is `Recorder` (frames to clips, `cut()`, the join); `gif.py` is `write_gif` and `GifOptions` |
 | `core/art98/state.py` | Reading and checking state JSON files |
 | `core/art98/errors.py` | `Art98Error` and its base classes (`UsageError`, `NotFound`, `GuestError`, `MissingFile`) |
-| `core/art98/legacy.py` | Old names kept only for the Hermes agent plugin; nothing else imports it |
-| `core/art98/desktop.py` | The blank start |
+| `core/art98/legacy.py` | Old names kept only for the Hermes agent plugin. Only `art98/__init__.py` and `anim/scene.py` import it. Deleted once the plugin's `dev` branch reaches its `main` with a version bump |
+| `core/art98/desktop.py` | `Desktop` and its options (`icons`, `pointer`, `taskbar`, and so on), and the blank start |
 | `core/art98/settings.py` | `art98.toml` |
 | `core/art98/cli.py` | The `art98` command |
 | `setup/art98_setup/` | `art98 setup` (four steps) and `art98 up`; `setup/Dockerfile` |
@@ -156,8 +157,8 @@ Formatting is ruff's: `uv run ruff format core setup tools`.
 - One home per thing. A guest read used twice becomes one helper (in `win32.py`, or on `Win`); a
   Win32 constant goes in `win32.py`, and `test_win32.py` fails on one defined elsewhere; pixel and frame rounding and distance live in
   `base/units.py`, and `test_units.py` fails on a built-in `round` or `math.hypot` elsewhere in the scene layer; the
-  programs a state can open are listed once, in `APPS` in `actions/apps.py`. No compatibility shims or old import paths when something moves (the one exception is `core/art98/legacy.py`: old names kept only for the Hermes agent plugin, pinned at 94f0fd3; it goes when the plugin is re-vendored, and nothing else may import from it),
-  and no commented-out or parked code: delete what you replace and move its callers. A renamed or removed Scene setting goes in `RETIRED` in `anim/scene.py`, which only refuses it and never maps an old name to a new one, and is emptied at each release (`fps` is the Hermes plugin's alias in `legacy.py`, not a retired name).
+  programs a state can open are listed once, in `APPS` in `actions/apps.py`. No compatibility shims or old import paths when something moves (the one exception is `core/art98/legacy.py`: old names kept only for the Hermes agent plugin, pinned at 94f0fd3. Only `core/art98/__init__.py` and `core/art98/anim/scene.py` may import it. It is deleted once the plugin's `dev` branch reaches its `main` with a version bump, and nothing else may import from it),
+  and no commented-out or parked code: delete what you replace and move its callers. A renamed or removed Scene setting goes in `RETIRED` in `anim/scene.py`, which only refuses it and never maps an old name to a new one, and holds only the names retired since the last release (each release removes the older ones). `fps` is the Hermes plugin's alias in `legacy.py`, not a retired name.
 - Lean first: one module and one code path, and more only when a measurement or a real use
   asks for it.
 - New action code goes in its family's folder: a program in `actions/programs/<name>.py`

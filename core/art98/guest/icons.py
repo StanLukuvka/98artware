@@ -14,6 +14,10 @@ import zlib
 from ..errors import UsageError
 
 ICON_SIZE = 32
+PROVIDED_SUFFIXES = (
+    ".ico",
+    ".png",
+)  # the image files a scene may give a DesktopIcon or a state
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 ICO_SIGNATURE = b"\0\0\1\0"
 # Colour types the converter reads, with the bytes each pixel takes in a PNG row.
@@ -127,7 +131,9 @@ def _png_chunks(data: bytes, source: str) -> list[tuple[bytes, bytes]]:
         length, kind = struct.unpack_from(">I4s", data, offset)
         body = data[offset + 8 : offset + 8 + length]
         if len(body) != length:
-            raise UsageError(f"{source} is cut short inside its {kind.decode()} chunk")
+            raise UsageError(
+                f"{source} is cut short inside its {kind.decode('ascii', 'replace')} chunk"
+            )
         chunks.append((kind, body))
         offset += 12 + length  # length, type, body, CRC
         if kind == b"IEND":

@@ -9,7 +9,14 @@ from ...base.props import Spot
 from ...base.units import distance
 from ...errors import GuestError, UsageError
 from ...guest.bridge import BridgeTimeout
-from ...guest.win32 import DIALOG_CLASS, SW_HIDE, SW_SHOWNA, screen_dc, show_window
+from ...guest.win32 import (
+    DIALOG_CLASS,
+    PROGMAN_CLASS,
+    SW_HIDE,
+    SW_SHOWNA,
+    screen_dc,
+    show_window,
+)
 from ..keyboard import Keys, TypeKeys
 from ..pointer import Click, RightClick
 from ..window.win import Win
@@ -103,7 +110,7 @@ class Minesweeper(Win):
         vm.send_keys("shift")
         time.sleep(CHEAT_SETTLE)
 
-        desktop = guest.find_window(class_name="Progman")
+        desktop = guest.find_window(class_name=PROGMAN_CLASS)
         show_window(guest, desktop.hwnd, SW_HIDE)
         guest.sync()
         pointer = self.scene.pointer

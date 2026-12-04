@@ -299,8 +299,11 @@ now, and its normal position and size whatever `show` says. The files it needs (
 Notepad's text, the wallpaper) are copied to `<path stem>.files/` beside the file, so the capture
 doesn't depend on where your assets are. It is built aside and moved in only once it loads, so a
 failed capture leaves the earlier one alone. Every window prop needs an id
-(`self.add(prop, id="note")`), and only the programs a state can open can be captured: `Paint`,
-`Minesweeper`, `Dialog` and `Screensaver` raise `UsageError`, "can't be captured yet". A capture
+(`self.add(prop, id="note")`), and only the programs a state can open can be captured. `Paint`
+and `Minesweeper` raise `UsageError`, "can't be captured yet". `Dialog` and `Screensaver` raise
+`UsageError` too, and say to close them with `Close(...)` before the section ends. A section
+boundary checks the window props before it cuts the clip, so either refusal comes before the
+clip is cut. A capture
 is refused while a claimed window (a menu, a tooltip, a prompt) is up. The wallpaper can't be
 read from the guest, so a capture holds the last one a state of this scene applied. One set by a
 raw guest call is missed. [Sections](#sections) call `get_state` for you.
@@ -515,8 +518,10 @@ class TwoClips(Scene):
 `section(name, method)` is called from `construct`, once per section, each with a method that
 holds that section's code. `name` is a label: ASCII letters, digits, `_` and `-`, and each is used
 once. It cuts before every section after the first, adds `(name, time)` to `sections`, then calls
-`method()`. There is no other code between the calls: `section()` raises `UsageError` if frames
-were recorded or props added since the last section ended.
+`method()`. There is no other code between the calls. `section()` raises `UsageError` if, since the
+last section ended, frames were recorded, props were added, or a visible top-level window was
+opened, closed, moved or resized. A raw guest call that changes a window is refused for the same
+reason as a prop: a solo `--section` run would skip it. Put it in a section method.
 
 A full render also captures the desktop at each of those boundaries, with [`get_state`](#states),
 into `<scene file stem>.<Scene>.sections/` beside the scene's file: `NN-name.state.json`, its

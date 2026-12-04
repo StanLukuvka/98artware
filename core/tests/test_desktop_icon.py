@@ -828,3 +828,48 @@ def test_a_provided_image_is_recorded_as_a_dependency_by_its_content(stage, tmp_
     scene.add(DesktopIcon("Dep", path), id="dep")
     recorded = scene._recorded_path(path.resolve())
     assert scene._deps[recorded] == hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+@pytest.mark.parametrize(
+    "image",
+    [
+        ("shell32.dll",),
+        ("shell32.dll", 3, 4),
+        (7, 3),
+        ("shell32.dll", -1),
+        ("shell32.dll", True),
+        ("f", 1.0),
+    ],
+)
+def test_a_badly_shaped_image_pair_is_a_usage_error_that_says_the_shape(image):
+    with pytest.raises(UsageError, match="a pair is"):
+        DesktopIcon("Case", image)
+
+
+@pytest.mark.parametrize(
+    "at",
+    [(1,), (1, 2, 3), ("a", 2), (1, True), (float("nan"), 0), (0, float("inf")), 5],
+)
+def test_a_place_that_is_not_a_pair_of_finite_numbers_is_a_usage_error(at):
+    with pytest.raises(UsageError, match="must be a pair of numbers"):
+        DesktopIcon("Case", "computer", at=at)
+
+
+def test_a_place_of_whole_numbers_or_floats_is_accepted():
+    assert DesktopIcon("Case", "computer", at=(4, 2.5)).x == 4
+
+
+def test_a_folder_that_fails_partway_through_its_make_is_taken_away_again(stage):
+    scene, guest = stage
+    real_put_file = guest.put_file
+
+    def refuse_the_ini(path, data):
+        if path.endswith("desktop.ini"):
+            raise GuestError("the disk is full")
+        real_put_file(path, data)
+
+    guest.put_file = refuse_the_ini
+    with pytest.raises(GuestError, match="the disk is full"):
+        scene.add(DesktopIcon("Ghost", "computer"))
+    assert rf"{win32.DESKTOP_FOLDER}\Ghost" not in guest.folders
+    assert scene.props == []

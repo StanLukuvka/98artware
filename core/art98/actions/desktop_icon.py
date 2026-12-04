@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import math
 from pathlib import Path
 
 from ..base.props import Prop
@@ -25,9 +26,8 @@ from ..desktop import (
 from ..errors import GuestError, UsageError
 from ..guest import guestfiles, win32
 from ..guest.bridge import wait_for
-from ..guest.icons import ICON_SIZE, guest_icon
+from ..guest.icons import ICON_SIZE, PROVIDED_SUFFIXES, guest_icon
 
-PROVIDED_SUFFIXES = (".ico", ".png")
 ONE_FRAME = (
     "a DesktopIcon moves only in one frame: change its place and let the next frame show it "
     "(animated desktop icons are out of scope, docs/design/decisions.md)"
@@ -65,17 +65,31 @@ class DesktopIcon(Prop):
         self._image_key: tuple = ()
         self._placed: tuple[int, int] | None = None
         self._read_image(image, _data)
+        if at is not None and (
+            not isinstance(at, (tuple, list))
+            or len(at) != 2
+            or any(type(v) not in (int, float) or not math.isfinite(v) for v in at)
+        ):
+            raise UsageError(
+                f"DesktopIcon at {at!r} must be a pair of numbers: the top left "
+                "of the icon, as (x, y) in guest px"
+            )
         x, y = at if at is not None else (0, 0)
         super().__init__(x, y, ICON_SIZE, ICON_SIZE)
 
     def _read_image(self, image, data: bytes | None) -> None:
         if isinstance(image, tuple):
-            file, index = image
-            if not isinstance(file, str) or not isinstance(index, int) or index < 0:
+            if (
+                len(image) != 2
+                or not isinstance(image[0], str)
+                or type(image[1]) is not int
+                or image[1] < 0
+            ):
                 raise UsageError(
                     f"DesktopIcon image {image!r}: a pair is (guest file, index), "
                     "with a guest path and an index of 0 or more"
                 )
+            file, index = image
             self._guest_image = (file, index)
         elif isinstance(image, str) and not any(c in image for c in "./\\"):
             if image not in win32.SHELL_ICONS:
@@ -213,6 +227,9 @@ class DesktopIcon(Prop):
             make_icon_folder(guest, self.label, file, index)
             self._place_on_guest()
         except BaseException:
+            # A folder that failed partway through its make is still on the guest.
+            with contextlib.suppress(Exception):
+                remove_icon_folder(guest, self.label)
             self._hide_fake_list_if_none_left()
             raise
         self._placed = self.rect[:2]

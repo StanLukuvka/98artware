@@ -4,9 +4,11 @@ import hashlib
 import importlib.util
 import inspect
 import json
+import math
 import re
 import shutil
 import struct
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -75,6 +77,16 @@ class FakeGuest:
         self.rows.setdefault(parent, []).append(
             Window(hwnd, pid, True, rect, class_name, title)
         )
+
+    def move_window(self, hwnd, rect):
+        # A new Window each time, as the bridge's windows() gives: a listing taken
+        # before the move keeps the old rect.
+        self.rects[hwnd] = rect
+        for rows in self.rows.values():
+            rows[:] = [
+                replace(window, rect=rect) if window.hwnd == hwnd else window
+                for window in rows
+            ]
 
     def handle(self, dll, function, args):
         self.calls.append((function, args))
@@ -2296,6 +2308,73 @@ def test_code_between_section_calls_is_refused_in_a_full_run(
         run_sections(After, tmp_path / "caps", guest)
 
 
+def test_a_window_opened_between_sections_raises(guest, tmp_path, monkeypatch):
+    scene_class = three_sections(guest, tmp_path, monkeypatch, [])
+
+    class Opens(scene_class):
+        def construct(self):
+            self.section("one", self.one)
+            guest.add_window(
+                0x41, "Notepad", (0, 0, 300, 300), "Untitled - Notepad", pid=7001
+            )
+            self.section("two", self.two)
+
+    with pytest.raises(
+        UsageError,
+        match=r"code between section\(\) calls.*'Notepad' window 'Untitled - Notepad' opened",
+    ):
+        run_sections(Opens, tmp_path / "caps", guest)
+
+
+def test_a_window_moved_between_sections_raises(guest, tmp_path, monkeypatch):
+    scene_class = three_sections(guest, tmp_path, monkeypatch, [])
+
+    class Moves(scene_class):
+        def construct(self):
+            self.section("one", self.one)
+            guest.move_window(0x30, (70, 60, 370, 280))
+            self.section("two", self.two)
+
+    with pytest.raises(
+        UsageError,
+        match=r"code between section\(\) calls.*'Art98View' window 'Flower' "
+        r"moved from \(60, 60, 360, 280\) to \(70, 60, 370, 280\)",
+    ):
+        run_sections(Moves, tmp_path / "caps", guest)
+
+
+def test_a_window_closed_between_sections_raises(guest, tmp_path, monkeypatch):
+    scene_class = three_sections(guest, tmp_path, monkeypatch, [])
+
+    class Closes(scene_class):
+        def construct(self):
+            self.section("one", self.one)
+            guest.close_window(0x30)
+            self.section("two", self.two)
+
+    with pytest.raises(
+        UsageError,
+        match=r"code between section\(\) calls.*'Art98View' window 'Flower' closed",
+    ):
+        run_sections(Closes, tmp_path / "caps", guest)
+
+
+def test_a_window_listing_read_between_sections_with_nothing_changed_passes(
+    guest, tmp_path, monkeypatch
+):
+    scene_class = three_sections(guest, tmp_path, monkeypatch, [])
+
+    class Reads(scene_class):
+        def construct(self):
+            self.section("one", self.one)
+            self.guest.windows()
+            self.section("two", self.two)
+            self.section("three", self.three)
+
+    scene, _, _ = run_sections(Reads, tmp_path / "caps", guest)
+    assert scene.sections == [("one", 0.0), ("two", 1.0), ("three", 3.0)]
+
+
 def test_two_full_runs_write_the_same_meta_bytes(guest, tmp_path, monkeypatch):
     *_, caps = full_run(guest, tmp_path, monkeypatch, [])
     first = {p.name: p.read_bytes() for p in caps.glob("*.meta.json")}
@@ -3440,3 +3519,30 @@ def test_the_line_mask_cache_is_empty_after_a_render_that_failed(guest):
     with pytest.raises(RuntimeError, match="the scene broke"):
         scene.run(FakeSession(guest), FakeVideo(guest))
     assert scene._line_masks == {}
+
+
+def test_a_state_path_that_is_a_folder_is_a_missing_file_that_says_so(guest, tmp_path):
+    folder = tmp_path / "state-folder"
+    folder.mkdir()
+
+    class OnFolder(Stage):
+        state = folder
+
+    with pytest.raises(MissingFile, match="is not a readable file") as error:
+        OnFolder()._hashes()
+    assert str(folder) in str(error.value)
+
+
+@pytest.mark.parametrize("run_time", [-1, math.nan, math.inf])
+def test_a_play_run_time_that_is_negative_or_not_finite_is_refused(scene, run_time):
+    probe = Probe(run_time=0.5, rate_func=linear)
+    with pytest.raises(UsageError, match="run_time must be a number >= 0"):
+        scene.play(probe, run_time=run_time)
+    assert scene.recorder.count == 0 and probe.log == []
+
+
+@pytest.mark.parametrize("duration", [-0.5, math.nan])
+def test_a_wait_duration_that_is_negative_or_not_finite_is_refused(scene, duration):
+    with pytest.raises(UsageError, match="duration must be a number >= 0"):
+        scene.wait(duration)
+    assert scene.recorder.count == 0
