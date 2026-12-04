@@ -3,6 +3,7 @@
 The fakes are the ones in test_anim.py; `paint` there builds a Paint window.
 """
 
+import re
 import struct
 
 import pytest
@@ -178,3 +179,22 @@ def test_a_screensaver_name_that_is_not_there_is_not_found():
 def test_screensaver_stop_before_it_is_on_stage_says_so():
     with pytest.raises(UsageError, match="not on stage"):
         Screensaver().stop()
+
+
+def test_paint_and_minesweeper_say_they_cannot_be_captured_yet(tmp_path):
+    with pytest.raises(UsageError, match=re.escape("Paint can't be captured yet")):
+        Paint().to_state(tmp_path)
+    with pytest.raises(
+        UsageError, match=re.escape("Minesweeper can't be captured yet")
+    ):
+        Minesweeper().to_state(tmp_path)
+
+
+def test_a_screensaver_says_to_close_it_before_the_section_ends(tmp_path):
+    saver = Screensaver("Mystify Your Mind")
+    with pytest.raises(UsageError) as caught:
+        saver.to_state(tmp_path)
+    assert str(caught.value) == (
+        "Screensaver(WindowsScreenSaverClass) can't be captured: close it with Close(...) "
+        "before the section ends"
+    )

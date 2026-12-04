@@ -9,7 +9,14 @@ from art98.actions.window import Close
 from art98.errors import GuestError, UsageError
 from art98.guest import win32
 from art98.guest.bridge import CallResult
-from test_anim import FakeDll, FakeGuest, FakeSession, FakeVideo, Stage
+from test_anim import (
+    FakeDll,
+    FakeGuest,
+    FakeSession,
+    FakeVideo,
+    Stage,
+    three_sections,
+)
 
 BOX, ICON, TEXT, YES, NO, ABORT = 0x70, 0x71, 0x72, 0x73, 0x74, 0x75
 WM_CLOSE, BM_CLICK = win32.WM_CLOSE, win32.BM_CLICK
@@ -274,6 +281,15 @@ def test_text_and_title_must_fit_in_windows_1252(guest, scene):
         box.set_message("日")
 
 
+def test_a_dialog_text_or_title_that_is_not_a_str_says_what_to_pass():
+    with pytest.raises(UsageError, match="must be a str, not int"):
+        Dialog(5)
+    with pytest.raises(UsageError, match="must be a str, not int"):
+        Dialog("x", title=5)
+    with pytest.raises(UsageError, match="must be a str, not int"):
+        Dialog("x").set_message(5)
+
+
 def test_answer_and_set_message_say_when_the_box_is_not_on_stage():
     box = Dialog("x")
     with pytest.raises(UsageError, match="not on stage"):
@@ -335,3 +351,32 @@ def test_a_box_that_stays_after_close_via_a_button_resets_the_button(
         scene.play(Close(box, via=yes))
     pressed = [a[2] for f, a in guest.named("SendMessageA") if a[1] == 0x00F3]
     assert pressed == [1, 0] and box.closing is False
+
+
+def test_a_box_says_to_close_it_before_the_section_ends(guest, scene, tmp_path):
+    box = Dialog("Really?", "Quit?", buttons="yesno")
+    scene.add(box)
+    with pytest.raises(UsageError) as caught:
+        box.to_state(tmp_path)
+    assert str(caught.value) == (
+        "Dialog(Quit?) can't be captured: close it with Close(...) before the section ends"
+    )
+
+
+def test_a_box_up_at_a_section_boundary_refuses_the_capture_before_any_clip_is_cut(
+    guest, tmp_path, monkeypatch
+):
+    scene_class = three_sections(guest, tmp_path, monkeypatch, [])
+
+    class Boxed(scene_class):
+        def one(self):
+            self.add(Dialog("Really?", "Quit?", buttons="yesno"), id="box")
+            self.pause(1)
+
+    scene = Boxed()
+    scene.only_section, scene.captures = None, tmp_path / "caps"
+    video = FakeVideo(guest)
+    with pytest.raises(UsageError, match=r"Dialog\(Quit\?\) can't be captured"):
+        scene.run(FakeSession(guest), video)
+    assert video.cuts == []
+    assert not (tmp_path / "caps").exists()

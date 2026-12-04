@@ -8,6 +8,9 @@ The words art98 uses, in plain terms. Each one links to where it is explained in
 | **VM** | The virtual machine: QEMU emulating a 1998-era PC in software, with Windows 98 SE installed on its disk. |
 | **Prepared image** | The disk `art98 up` (or `art98 setup`) builds from your own Windows 98 disc: `work/golden.qcow2`. It is made once, takes 20 to 40 minutes, and is never changed by a render. See [Part 1](setup/README.md). |
 | **`ready` snapshot** | A saved moment of the running VM, stored inside the prepared image: Windows booted, settings applied, the agent running. Every scene starts by restoring it, which takes about a second, so nothing one scene did is left for the next. See [The image](setup/image.md). |
+| **Fake icon** | An item on the desktop that a scene made with `DesktopIcon`: a folder with a `desktop.ini` that Explorer lists as an icon. See [DesktopIcon](scenes/scene-api.md#desktopicon). |
+| **Guest image** | An icon inside a file on the guest, named by the file and an index, such as `shell32.dll` index 15. |
+| **Provided image** | An `.ico` or a 32x32 `.png` on your computer that a scene gives to `DesktopIcon`. art98 converts it and copies it to the guest. |
 | **Revert** | Restoring the `ready` snapshot. Every window, process and copied file from before is gone afterwards. |
 | **VM service** | The VM running in one long-lived container, started with `art98 vm start` and stopped with `art98 vm stop`. It sits paused between renders. `art98 render` attaches to it, uses it for one render, and pauses it again. Only one render can hold it at a time; another one gets `busy`. See [The VM service](design/container.md#the-vm-service). |
 | **Container** | A Docker (or Podman) container that holds QEMU and its tools, so your machine needs only Docker, Python and ffmpeg. Built by `art98 up` from `setup/Dockerfile`. See [Container](design/container.md). |
@@ -30,3 +33,9 @@ The words art98 uses, in plain terms. Each one links to where it is explained in
 | **Preset** | A named starting set of parts, `"blank"` or `"stock"`, that a `Desktop` takes, as in `Desktop("stock")`. See [Desktop options](scenes/scene-api.md#desktop-options). |
 | **Override** | A part written after a preset, as in `Desktop("stock", clock=False)`. One that sits under an off part has no effect, and art98 warns about it. See [Desktop options](scenes/scene-api.md#desktop-options). |
 | **Work folder** | `work/`: the prepared image and the files the VM service uses. It holds an installed copy of Windows, so it is never committed or shared. See [The work directory](setup/cli.md#the-work-directory). |
+| **Big text** | Windows' own text drawn at a whole-number scale in a `Picture` window, made by `BigText`. Windows draws the letters, and Python only scales their pixels. See [BigText](scenes/scene-api.md#bigtext). |
+| **Stage 1** | The part of `BigText` that asks Windows for each line of text as a 1-bit mask, drawn off screen. It is the only part of `BigText` that calls the guest. See [BigText](scenes/scene-api.md#bigtext). |
+| **Stage 2** | The part of `BigText` that is pure Python: it scales the masks, lays out the lines and writes one BMP. See [BigText](scenes/scene-api.md#bigtext). |
+| **Driven field** | One of a window's four fields, x, y, width and height, that a motion writes while it runs. Two motions in one `play` that drive a common field of one window at overlapping times are refused. See [Two motions on one window](scenes/animations.md#two-motions-on-one-window). |
+| **Instant** | A motion with no run time, such as `Teleport`. It acts on one frame. A `play` checks it against the motions that run when it acts. See [Two motions on one window](scenes/animations.md#two-motions-on-one-window). |
+| **Seed** | An integer that fixes every random choice of one `Shake`. The same seed gives the same frames on every render. See [Window motion](scenes/animations.md#window-motion). |

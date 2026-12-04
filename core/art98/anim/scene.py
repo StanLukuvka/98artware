@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import inspect
 import json
+import math
 import os
 import shutil
 import warnings
@@ -15,17 +16,18 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from time import monotonic
 from typing import Self
 
+from ..actions.desktop_icon import DesktopIcon
 from ..actions.pointer import Pointer
 from ..actions.window.commands import Close
 from ..actions.window.win import Win
-from ..base.animation import Animation
+from ..base.animation import Animation, check_field_clashes, timed_leaves
 from ..base.props import Box, Prop
 from ..base.space import STOCK, DesktopSpace
 from ..base.units import frames
 from ..desktop import PRESETS, Desktop, DesktopParts, apply_desktop, resolve_desktop
 from ..errors import Art98Error, GuestError, MissingFile, NotFound, UsageError
 from ..guest import win32
-from ..guest.bridge import wait_for
+from ..guest.bridge import Window, wait_for
 from ..legacy import scene_fps
 from ..output.recorder import Pacer
 from ..state import VERSION, FileRef, State, dump_state, id_problem, load_state
@@ -33,7 +35,8 @@ from . import setstate
 from .renderer import render
 
 # Only Scene class attributes a scene author sets, whose rename or removal would
-# otherwise be silently ignored, go here. It is emptied at each release.
+# otherwise be silently ignored, go here. It holds only the names retired since the
+# last release; each release removes the older ones.
 RETIRED: dict[str, str] = {
     "pointer_visible": "removed. Write desktop = Desktop(pointer=True)",
 }
@@ -221,10 +224,25 @@ class Scene:
         # Recorded path -> sha256 of each host file a capture is built from, in
         # the order first recorded.
         self._deps: dict[str, str] = {}
-        # (frames, props) when the last section ended: see `_check_between`.
-        self._section_mark: tuple[int, int] = (0, 0)
+        # (frames, props, windows) when the last section ended: see `_check_between`.
+        self._section_mark: tuple[int, int, dict[int, Window]] = (0, 0, {})
         # The wallpaper the last Set applied, and its style: see `get_state`.
         self._wallpaper: tuple[FileRef, str] | None = None
+        # Each fake icon label used since the last revert (casefolded), with its image key.
+        self._scene_icon_images: dict[str, tuple] = {}
+        # Whether this run has shown the icon list for fake icons (stock icons off), and the stock
+        # labels it deleted to do so. Both are cleared on a revert.
+        self._scene_icon_list_shown: bool = False
+        self._scene_deleted_stock: list[str] = []
+        # The line masks of the render: BigText's stage 1 masks and the LOGFONT. Empty
+        # outside `run`: see `run` and `core/art98/guest/text_mask.py`.
+        self._line_masks: dict = {}
+        # The animations of the play now running, as `timed_leaves` gives them. Empty
+        # outside a play. A group reads it to check an Animate when it begins.
+        self._play_leaves: list = []
+        # The fields each Animate learned at its begin in the play now running, by id.
+        # A finished Animate has `fields` reset, so a late check reads its play's value here.
+        self._play_fields: dict[int, frozenset] = {}
 
     # ---- what a scene writes ----
 
@@ -257,13 +275,16 @@ class Scene:
             warn_desktop(scene_run_desktop_notes, 2)
         self._scene_desktop = self.desktop
         self._scene_desktop_parts = scene_run_desktop_parts
+        self._line_masks = {}
         try:
             self._play(session, video)
         finally:
             self._scene_desktop = None
             self._scene_desktop_parts = None
+            self._line_masks = {}
 
     def _play(self, session, video) -> None:
+        """The body of `run`: the scene from its start to its end."""
         self.session, self.recorder = session, video
         self.sections = []
         self._earlier = []
@@ -274,7 +295,7 @@ class Scene:
         solo = self.only_section is not None
         if not solo:
             self._begin()
-        self._section_mark = (video.total, len(self.props))
+        self._section_mark = (video.total, len(self.props), self._listing())
         try:
             self.construct()
         except _SectionDone:
@@ -370,11 +391,7 @@ class Scene:
         files = path.with_name(path.stem + ".files")
         # `windows` is written in creation order: the top-level Win props in
         # `self.props`, which follows add() and set_state (list order).
-        creation = [
-            p
-            for p in self.props
-            if isinstance(p, Win) and p._top_level and p.hwnd is not None
-        ]
+        creation = self._top_level_wins()
         wins = {p.hwnd: p for p in creation}
         # Back to front: `windows()` lists the front window first.
         stack = [wins[w.hwnd] for w in reversed(self.guest.windows()) if w.hwnd in wins]
@@ -383,6 +400,14 @@ class Scene:
                 raise UsageError(f"{prop._name()} needs an id: self.add(prop, id=...)")
             if problem := id_problem(prop.state_id):
                 raise UsageError(f"{prop._name()} id: {problem}")
+        icons = [p for p in self.props if isinstance(p, DesktopIcon)]
+        for prop in icons:
+            if prop.state_id is None:
+                raise UsageError(
+                    f"DesktopIcon {prop.label!r} needs an id: self.add(prop, id=...)"
+                )
+            if problem := id_problem(prop.state_id):
+                raise UsageError(f"DesktopIcon {prop.label!r} id: {problem}")
         colour = win32.rgb(
             self.guest.user32.GetSysColor(win32.COLOR_DESKTOP).value & 0xFFFFFF
         )
@@ -408,6 +433,10 @@ class Scene:
                 }
                 scene_get_state_desktop_state["style"] = style
             windows = [{"id": p.state_id, **p.to_state(part_files)} for p in creation]
+            if icons:
+                scene_get_state_desktop_state["icons"] = [
+                    {"id": p.state_id, **p.to_state(part_files)} for p in icons
+                ]
             dump_state(
                 {
                     "version": VERSION,
@@ -441,6 +470,9 @@ class Scene:
             self.session.revert()
         self.session.fresh = False
         self._wallpaper = None
+        self._scene_icon_images = {}
+        self._scene_icon_list_shown = False
+        self._scene_deleted_stock = []
         for prop in self.props:
             prop.forget()
         self.props.clear()
@@ -457,6 +489,11 @@ class Scene:
             raise NotFound(
                 f"no prop {window_id!r} on stage (it has {', '.join(known) or 'none'})"
             ) from None
+
+    def _stock_icons_on(self) -> bool:
+        """Whether this scene's desktop shows the stock icons: the run's parts, or the scene's own."""
+        parts = self._scene_desktop_parts or resolve_scene_desktop(self)[0]
+        return parts.icons
 
     def _start_desktop(self) -> None:
         """After a boot or a revert: the desktop the scene asked for, and a new pointer."""
@@ -664,7 +701,7 @@ class Scene:
             if prop not in self.props:
                 prop.attach(self)
                 self.props.append(prop)
-                if isinstance(prop, Win) and prop.source is not None:
+                if getattr(prop, "source", None) is not None:
                     path, data = prop.source
                     self._depend(path, hashlib.sha256(data).hexdigest())
             if id is not None:
@@ -673,9 +710,18 @@ class Scene:
     def remove(self, *props: Prop) -> None:
         """Take props off stage. For a window that means closing it, as `Close` does."""
         for prop in props:
-            close = Close(prop)
-            close.begin(self)
-            close.finish(self)
+            if not prop.removable:
+                close = Close(prop)
+                close.begin(self)
+                close.finish(self)
+                continue
+            if prop not in self.props:
+                raise UsageError(
+                    f"can't remove {type(prop).__name__}: it is not on stage"
+                )
+            prop.remove()
+            self.props.remove(prop)
+            prop.forget()
 
     def refresh_props(self) -> None:
         """Read positions back, after something other than the script moved them."""
@@ -701,13 +747,20 @@ class Scene:
         self._need_section()
         if not animations:
             raise UsageError("play needs at least one animation")
+        if run_time is not None and (not math.isfinite(run_time) or run_time < 0):
+            raise UsageError(f"run_time must be a number >= 0, got {run_time!r}")
         self._check_claims(animations)
+        for animation in animations:  # refuse before any animation is changed
+            animation.check_overrides(run_time=run_time, rate_func=rate_func)
         running: list[Animation] = []  # begun and not finished
         try:
             with _overrides(animations, run_time, rate_func):
+                self._play_leaves = timed_leaves(animations)
+                self._play_fields = {}
                 for animation in animations:
                     running.append(animation)
                     animation.begin(self)
+                check_field_clashes(self._play_leaves)
                 total = max(animation.run_time for animation in animations)
                 count = max(1, frames(total, self.output_fps))
                 live = live or any(animation.live for animation in animations)
@@ -736,6 +789,9 @@ class Scene:
                 with suppress(Exception):  # the play's own error is the one to show
                     animation.abort(self)
             raise
+        finally:
+            self._play_leaves = []
+            self._play_fields = {}
         self.check_tracking()
 
     def wait(self, duration: float = 1.0, stop_condition=None) -> None:
@@ -746,6 +802,8 @@ class Scene:
         frames follow the host clock and skip the repaint wait, so the stretch
         depends on host speed. See also `pause`.
         """
+        if not math.isfinite(duration) or duration < 0:
+            raise UsageError(f"duration must be a number >= 0, got {duration!r}")
         self._live(duration, stop_condition)
         self.check_tracking()
 
@@ -810,16 +868,46 @@ class Scene:
         method()
         if solo:
             raise _SectionDone
-        self._section_mark = (self.recorder.total, len(self.props))
+        self._section_mark = (self.recorder.total, len(self.props), self._listing())
+
+    def _listing(self) -> dict[int, Window]:
+        """The guest's visible top-level windows by id: what a section boundary compares."""
+        return {
+            window.hwnd: window for window in self.guest.windows() if window.visible
+        }
 
     def _check_between(self) -> None:
-        # lazy: only frames and props are noticed, so raw guest calls between sections go unseen; upgrade: compare a windows() listing as well
-        if (self.recorder.total, len(self.props)) != self._section_mark:
-            raise UsageError(
-                "code between section() calls: it records frames or adds props outside "
-                "any section, and a solo --section run would skip it. Move it into a "
-                "section method"
-            )
+        frames, props, windows = self._section_mark
+        if (self.recorder.total, len(self.props)) != (frames, props):
+            what = "it records frames or adds props outside any section"
+        elif changes := self._window_changes(windows, self._listing()):
+            detail = "; ".join(changes)
+            what = f"it opens, closes, moves or resizes a window outside any section ({detail})"
+        else:
+            return
+        raise UsageError(
+            f"code between section() calls: {what}, and a solo --section run would skip "
+            "it. Move it into a section method"
+        )
+
+    @staticmethod
+    def _window_changes(before: dict[int, Window], now: dict[int, Window]) -> list[str]:
+        """What differs between two listings, one line per window, in id order."""
+
+        def name(window: Window) -> str:
+            title = f" {window.title!r}" if window.title else ""
+            return f"{window.class_name!r} window{title}"
+
+        changes = []
+        for hwnd in sorted(before.keys() | now.keys()):
+            old, new = before.get(hwnd), now.get(hwnd)
+            if old is None:
+                changes.append(f"{name(new)} opened")
+            elif new is None:
+                changes.append(f"{name(old)} closed")
+            elif old.rect != new.rect:
+                changes.append(f"{name(new)} moved from {old.rect} to {new.rect}")
+        return changes
 
     @staticmethod
     def _capture_names(number: int, name: str) -> tuple[str, str]:
@@ -836,14 +924,32 @@ class Scene:
             "state": None,
         }
         if self.state is not None:
-            data = self._find_state(Path(self.state)).read_bytes()
+            path = self._find_state(Path(self.state))
+            try:
+                data = path.read_bytes()
+            except OSError as error:
+                raise MissingFile(
+                    f"state file {str(path)!r} is not a readable file: "
+                    f"{error.strerror or error}"
+                ) from None
             hashes["state"] = hashlib.sha256(data).hexdigest()
         for name, method in self._earlier:
             hashes[f"section {name}"] = _source_hash(method, f"section {name!r}")
         return hashes
 
+    def _top_level_wins(self) -> list[Win]:
+        """The top-level window props a state file holds, in creation order."""
+        return [
+            p
+            for p in self.props
+            if isinstance(p, Win) and p._top_level and p.hwnd is not None
+        ]
+
     def _capture(self, number: int, name: str) -> None:
-        """A full run, at the start of a later section: cut, then write the capture and its meta."""
+        """A full run, at the start of a later section: check, cut, then write the capture."""
+        for prop in self._top_level_wins():
+            if problem := prop.capture_problem():
+                raise UsageError(problem)
         self.cut()
         state_name, meta_name = self._capture_names(number, name)
         part = self.captures.with_name(self.captures.name + ".part")

@@ -16,7 +16,7 @@ def quiet_freshness(request, monkeypatch):
     test_freshness.py keeps the real warn."""
     if request.node.path.name == "test_freshness.py":
         return
-    monkeypatch.setattr(freshness, "warn", lambda *a, **k: None)
+    monkeypatch.setattr(freshness, "warn", lambda: None)
 
 
 @pytest.fixture(autouse=True)

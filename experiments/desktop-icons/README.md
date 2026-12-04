@@ -12,6 +12,7 @@ guest first, and reverts again at the end. CPU pressure `avg10` was 0.00 to 0.12
 | `probe_icons_3.py` | adding and removing with `SHCNE_MKDIR` and `SHCNE_RMDIR` only, a focus box, two icons on one spot |
 | `probe_icons_4.py` | the item's rectangles, a 32-bit icon with alpha, a display change |
 | `probe_icons_5.py` | all-caps labels, a label added again with a new image, every named guest image, the list hidden again |
+| `probe_icons_6.py` | two provided images on screen at once, each placed by the production code, with the file name `ICON.ICO` for both or a name per image |
 
 ## How an item is made
 
@@ -54,6 +55,17 @@ path, 0)`. Removing it is the reverse: clear the attributes, delete `desktop.ini
   that fits 8.3 and has no small letters in this softened form.
 - **The icon cache.** Writing a new image over the same `.ico` path and adding a second folder
   showed the old image for the second folder too. A new path showed the new image.
+- **The icon cache.** Writing a new image over the same `.ico` path and adding a second folder
+  showed the old image for the second folder too. A new path showed the new image.
+- **The cache is keyed by file name, not folder** (`probe_icons_6.py`, 800x600,
+  CPU `avg10` 0.00 to 0.35). Two provided images, red and blue, each in its own hash folder
+  (`C:\ART98\F207e749\` and `C:\ART98\F3d67425\`) but both named `ICON.ICO`: both icons drew
+  red, (216, 8, 8), the first image. With each name made from its own hash (`ICONRED.ICO`,
+  `ICONBLUE.ICO`) the blue icon drew blue, (8, 8, 216). The fix is `DesktopIcon` naming each
+  provided file `ICON<7 hex digits>.ICO`; the hash folder stays. The VM check is
+  `test_two_provided_images_on_screen_at_once_each_show_their_own_picture` in
+  `core/tests/test_stage.py`, and the unit check is `test_two_provided_images_get_file_names_the_icon_cache_cannot_share`.
+  The earlier "new path" result above held because those paths also had new file names.
 - **A label used again keeps its first image.** "Swap" was added with the orange image, removed,
   and added again naming a red `.ico` at a new path: it showed orange. Only a revert clears it.
 - **Every named guest image works** as `IconFile`: the seven of `Dialog.CUSTOM_ICONS`, from
@@ -69,7 +81,8 @@ with `LVM_DELETEITEM` (by label), a fake icon shows alone on black, white label 
 
 | After the stock items are deleted | Stock items come back? |
 | --- | --- |
-| `set_colour` (the list was shown, so it stays shown) | no |
+| `set_colour` to the colour already shown (black, so nothing changes) | no |
+| `set_colour` to another colour (teal, from black) | **yes, all seven**: found by the stage test run, which `Backdrop` deletes again |
 | `SHCNE_MKDIR` for a new fake icon | no |
 | `SHCNE_RMDIR` for a removed fake icon | no |
 | Notepad opened and closed, then 5 s | no |

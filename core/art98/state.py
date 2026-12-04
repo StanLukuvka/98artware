@@ -46,14 +46,23 @@ from pathlib import Path
 from .actions.apps import APPS
 from .desktop import STYLES, resolve_colour
 from .errors import Art98Error, NotFound, UsageError
-from .guest.guestfiles import check_bmp, check_text, name_problem, title_problem
+from .guest.guestfiles import (
+    check_bmp,
+    check_text,
+    label_problem,
+    name_problem,
+    title_problem,
+)
+from .guest.icons import PROVIDED_SUFFIXES, guest_icon
 from .guest.win32 import DISPLAY_SIZES
 
 VERSION = 1
 SHOWS = ("normal", "minimized", "maximized")
 DEPTHS = (8, 16, 24, 32)
 TOP_FIELDS = {"version", "display", "desktop", "windows", "stack", "pointer"}
-DESKTOP_FIELDS = {"fill_colour", "wallpaper", "style"}
+DESKTOP_FIELDS = {"fill_colour", "wallpaper", "style", "icons"}
+ICON_FIELDS = {"id", "label", "at", "image"}
+IMAGE_GUEST_FIELDS = {"guest", "index"}
 WINDOW_FIELDS = {
     "id",
     "app",
@@ -67,11 +76,8 @@ WINDOW_FIELDS = {
 }
 FILE_FIELDS = {"file", "sha256"}
 LATER = {"focus": "order the windows instead: the last one is active"}
-LATER_DESKTOP = {
-    "icons": "desktop icons come after this milestone",
-    "tray": "the tray comes after this milestone",
-}
-# Emptied at each release, like `RETIRED` in scene.py.
+LATER_DESKTOP = {"tray": "the tray comes after this milestone"}
+# Each release removes the older entries, like `RETIRED` in scene.py.
 RENAMED_DESKTOP = {"colour": "fill_colour"}
 RENAMED_NONE: dict = {}
 
@@ -110,10 +116,21 @@ class WindowState:
 
 
 @dataclass(frozen=True)
+class IconState:
+    """A fake desktop icon: a label, an image and a place. `image` is a guest pair or a file."""
+
+    id: str
+    label: str
+    at: tuple[int, int]
+    image: FileRef | tuple[str, int]
+
+
+@dataclass(frozen=True)
 class DesktopState:
     fill_colour: tuple[int, int, int] | None = None
     wallpaper: FileRef | None = None
     style: str = "center"
+    icons: tuple[IconState, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -127,8 +144,15 @@ class State:
     sha256: str = ""  # of the bytes load_state read; "" for a State built by hand
 
     def files(self) -> tuple[FileRef, ...]:
-        """Every file the state points at: the wallpaper, then each window's open and text."""
+        """Every file the state points at: the wallpaper, the provided icon images, then each
+        window's open and text."""
         refs = [self.desktop.wallpaper] if self.desktop else []
+        if self.desktop:
+            refs += [
+                icon.image
+                for icon in self.desktop.icons
+                if isinstance(icon.image, FileRef)
+            ]
         for window in self.windows:
             refs += [window.open, window.text]
         return tuple(ref for ref in refs if ref is not None)
@@ -222,6 +246,52 @@ class _Reader:
             return None
         return FileRef(path, actual, data)
 
+    def icon(self, value, where: str) -> IconState | None:
+        if not self.fields(value, ICON_FIELDS, where):
+            return None
+        problems = len(self.problems)
+        id_ = value.get("id")
+        if problem := id_problem(id_):
+            self.fail(f"{where}.id", problem)
+        label = value.get("label")
+        if not isinstance(label, str):
+            self.fail(f"{where}.label", "needs text")
+        elif problem := label_problem(label):
+            self.fail(f"{where}.label", f"{label!r} {problem}")
+        at = self.numbers(value.get("at"), 2, f"{where}.at")
+        image = self.icon_image(value.get("image"), f"{where}.image")
+        if len(self.problems) > problems:
+            return None
+        return IconState(id_, label, at, image)
+
+    def icon_image(self, value, where: str):
+        """A guest pair, or a provided file that the converter reads (it must be an ICO or a
+        32x32 PNG). Returns the pair, a FileRef, or None after a problem."""
+        if isinstance(value, dict) and "guest" in value:
+            if not self.fields(value, IMAGE_GUEST_FIELDS, where):
+                return None
+            guest, index = value.get("guest"), value.get("index")
+            problems = len(self.problems)
+            if not isinstance(guest, str) or not guest:
+                self.fail(f"{where}.guest", "needs a path on the guest")
+            if not isinstance(index, int) or isinstance(index, bool) or index < 0:
+                self.fail(f"{where}.index", "needs a whole number, 0 or more")
+            if len(self.problems) > problems:
+                return None
+            return (guest, index)
+        ref = self.file(value, where)
+        if ref is None:
+            return None
+        if ref.path.suffix.lower() not in PROVIDED_SUFFIXES:
+            self.fail(f"{where}.file", "should be an .ico or a 32x32 .png file")
+            return None
+        try:
+            guest_icon(ref.data, str(ref.path))
+        except UsageError as error:
+            self.fail(f"{where}.file", str(error))
+            return None
+        return ref
+
     def desktop(self, value, where: str) -> DesktopState | None:
         if not self.fields(
             value, DESKTOP_FIELDS, where, LATER_DESKTOP, RENAMED_DESKTOP
@@ -250,9 +320,26 @@ class _Reader:
             self.fail(
                 f"{where}.style", f"should be one of {', '.join(STYLES)}, not {style!r}"
             )
+        icons = self.icons(value.get("icons", []), f"{where}.icons")
         if len(self.problems) > problems:
             return None
-        return DesktopState(fill_colour, wallpaper, style)
+        return DesktopState(fill_colour, wallpaper, style, icons)
+
+    def icons(self, raw, where: str) -> tuple[IconState, ...]:
+        """Each icon checked, with the labels unique ignoring case and each id unique."""
+        if not isinstance(raw, list):
+            self.fail(where, "should be a list of icons")
+            return ()
+        found, labels = [], set()
+        for index, item in enumerate(raw):
+            icon = self.icon(item, f"{where}[{index}]")
+            if icon is None:
+                continue
+            if icon.label.casefold() in labels:
+                self.fail(f"{where}[{index}].label", f"{icon.label!r} is used twice")
+            labels.add(icon.label.casefold())
+            found.append(icon)
+        return tuple(found)
 
     def window(self, value, where: str) -> WindowState | None:
         if not self.fields(value, WINDOW_FIELDS, where):
@@ -335,6 +422,12 @@ class _Reader:
             self.desktop(value["desktop"], "desktop") if "desktop" in value else None
         )
         windows, seen = [], set()
+        # Icons and windows share one namespace of ids; `seen` holds window ids only.
+        icon_ids = set()
+        for index, icon in enumerate(desktop.icons if desktop else ()):
+            if icon.id in icon_ids:
+                self.fail(f"desktop.icons[{index}].id", f"{icon.id!r} is used twice")
+            icon_ids.add(icon.id)
         raw = value.get("windows", [])
         if not isinstance(raw, list):
             self.fail("windows", "should be a list, back to front")
@@ -343,7 +436,7 @@ class _Reader:
             window = self.window(item, f"windows[{index}]")
             if window is None:
                 continue
-            if window.id in seen:
+            if window.id in seen or window.id in icon_ids:
                 self.fail(f"windows[{index}].id", f"{window.id!r} is used twice")
             seen.add(window.id)
             windows.append(window)
@@ -408,7 +501,9 @@ def load_state(path: Path | str) -> State:
 
 _ORDER = {
     "top": ("version", "display", "desktop", "windows", "stack", "pointer"),
-    "desktop": ("fill_colour", "wallpaper", "style"),
+    "desktop": ("fill_colour", "wallpaper", "style", "icons"),
+    "icon": ("id", "label", "at", "image"),
+    "image": ("guest", "index", "file", "sha256"),
     "window": ("id", "app", "title", "at", "size", "show", "open", "text", "selection"),
     "file": ("file", "sha256"),
 }
@@ -430,6 +525,15 @@ def dump_state(state_json: dict, path: Path | str) -> State:
         out["desktop"] = _ordered(out["desktop"], "desktop")
         for key in _FILE_KEYS & set(out["desktop"]):
             out["desktop"][key] = _ordered(out["desktop"][key], "file")
+        if isinstance(out["desktop"].get("icons"), list):
+            icons = []
+            for icon in out["desktop"]["icons"]:
+                if isinstance(icon, dict):
+                    icon = _ordered(icon, "icon")
+                    if isinstance(icon.get("image"), dict):
+                        icon["image"] = _ordered(icon["image"], "image")
+                icons.append(icon)
+            out["desktop"]["icons"] = icons
     if isinstance(out.get("windows"), list):
         windows = []
         for window in out["windows"]:

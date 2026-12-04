@@ -1,5 +1,6 @@
 """Programs on the image, one action class each (Action > Window > programs)."""
 
+from .bigtext import BigText  # noqa: F401
 from .dialog import Dialog  # noqa: F401
 from .minesweeper import Minesweeper  # noqa: F401
 from .notepad import Notepad  # noqa: F401

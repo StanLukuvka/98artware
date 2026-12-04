@@ -4,6 +4,8 @@ import ast
 import struct
 from pathlib import Path
 
+import pytest
+from art98.errors import GuestError
 from art98.guest import win32
 from art98.guest.protocol import Out
 
@@ -64,10 +66,34 @@ def test_menu_item_rect_is_none_when_the_menu_is_closed():
     assert isinstance(guest.calls[0][1][3], Out)
 
 
+def test_the_frame_size_is_the_outer_size_from_adjust_window_rect():
+    rect = struct.pack("<iiii", 0, 0, 205, 166)
+    guest = Guest(Result(1, [rect]))
+    assert win32.frame_size(guest, 189, 139) == (205, 166)
+    assert guest.calls[0][1][1] == 0x00CF0000
+
+
+def test_a_frame_size_call_that_fails_raises_guest_error():
+    with pytest.raises(GuestError, match="AdjustWindowRectEx returned 0"):
+        win32.frame_size(Guest(Result(0)), 189, 139)
+
+
+def test_the_bigtext_win32_constants_have_the_measured_values():
+    assert win32.SPI_GETNONCLIENTMETRICS == 0x0029
+    assert win32.NCM_SIZE == 340
+    assert win32.NCM_MESSAGE_FONT == 280
+    assert win32.LOGFONT_SIZE == 60
+    assert (win32.LF_HEIGHT, win32.LF_WIDTH, win32.LF_WEIGHT) == (0, 4, 16)
+    assert win32.WS_OVERLAPPEDWINDOW == 0x00CF0000
+    assert win32.WHITENESS == 0x00FF0062
+    assert win32.DIB_RGB_COLORS == 0
+
+
 ROOT = Path(__file__).resolve().parents[2]
 WIN32_PREFIXES = (
     "WM_", "SW_", "SWP_", "RDW_", "SM_", "SPI_", "SPIF_", "GWL_", "WS_", "VK_", "MF_",
     "SC_", "EM_", "STM_", "SS_", "MB_", "REG_", "EWX_", "DRIVE_", "COLOR_",
+    "LVM_", "LVIF_", "LVIS_", "SHCNE_", "SHCNF_", "FILE_ATTRIBUTE_", "MEM_", "PAGE_", "VA_",
 )  # fmt: skip
 
 
@@ -96,3 +122,12 @@ def test_win32_constants_live_only_in_win32_py():
         if name in defined_here or name.startswith(WIN32_PREFIXES)
     )
     assert strays == [], "import these from art98.guest.win32 instead"
+
+
+def test_the_desktop_and_font_names_are_the_ones_windows_uses():
+    assert (win32.PROGMAN_CLASS, win32.SHELL_VIEW_CLASS, win32.ICON_LIST_CLASS) == (
+        "Progman",
+        "SHELLDLL_DefView",
+        "SysListView32",
+    )
+    assert (win32.FW_NORMAL, win32.FW_BOLD) == (400, 700)

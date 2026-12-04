@@ -30,6 +30,7 @@ pause. Tested on the `ready` image, November 2026.
 from __future__ import annotations
 
 import struct
+from contextlib import contextmanager
 from dataclasses import KW_ONLY, dataclass
 
 from .errors import GuestError, UsageError
@@ -38,8 +39,27 @@ from .guest.win32 import (
     BUTTONS_CLASS,
     CLOCK_CLASS,
     COLOR_DESKTOP,
+    DESKTOP_FOLDER,
+    FILE_ATTRIBUTE_HIDDEN,
+    FILE_ATTRIBUTE_SYSTEM,
     HKCU,
+    ICON_LIST_CLASS,
     KEY_SET_VALUE,
+    LVIF_STATE,
+    LVIF_TEXT,
+    LVIS_FOCUSED,
+    LVIS_SELECTED,
+    LVM_DELETEITEM,
+    LVM_GETITEMCOUNT,
+    LVM_GETITEMPOSITION,
+    LVM_GETITEMTEXTA,
+    LVM_SETITEMPOSITION,
+    LVM_SETITEMSTATE,
+    MEM_COMMIT,
+    MEM_RELEASE,
+    MEM_RESERVE,
+    NO_ICON,
+    NOT_ICON_FILE,
     OCR_APPSTARTING,
     OCR_CROSS,
     OCR_HAND,
@@ -53,9 +73,16 @@ from .guest.win32 import (
     OCR_SIZEWE,
     OCR_UP,
     OCR_WAIT,
+    PAGE_READWRITE,
+    PROGMAN_CLASS,
     QUICK_LAUNCH_CLASS,
     REBAR_CLASS,
     REG_SZ,
+    SHCNE_MKDIR,
+    SHCNE_RMDIR,
+    SHCNF_FLUSH,
+    SHCNF_PATHA,
+    SHELL_VIEW_CLASS,
     SPI_GETCOMBOBOXANIMATION,
     SPI_GETGRADIENTCAPTIONS,
     SPI_GETHOTTRACKING,
@@ -71,10 +98,13 @@ from .guest.win32 import (
     SPIF_SENDWININICHANGE,
     SPIF_UPDATEINIFILE,
     SW_HIDE,
+    SW_SHOW,
     TASKBAR_CLASS,
     TRAY_CLASS,
+    VA_SHARED,
     WM_SIZE,
     colourref,
+    lparam_xy,
     repaint_all,
     screen_size,
     work_area,
@@ -137,14 +167,14 @@ def shell_windows(guest) -> tuple[int, int, int]:
     """The taskbar, the desktop and its icon list, as window handles (0 if missing)."""
     user32 = guest.user32
     shell_windows_taskbar_hwnd = user32.FindWindowA(TASKBAR_CLASS, 0).value
-    shell_windows_progman_hwnd = user32.FindWindowA("Progman", 0).value
+    shell_windows_progman_hwnd = user32.FindWindowA(PROGMAN_CLASS, 0).value
     view = (
-        user32.FindWindowExA(shell_windows_progman_hwnd, 0, "SHELLDLL_DefView", 0).value
+        user32.FindWindowExA(shell_windows_progman_hwnd, 0, SHELL_VIEW_CLASS, 0).value
         if shell_windows_progman_hwnd
         else 0
     )
     shell_windows_icons_hwnd = (
-        user32.FindWindowExA(view, 0, "SysListView32", 0).value if view else 0
+        user32.FindWindowExA(view, 0, ICON_LIST_CLASS, 0).value if view else 0
     )
     return (
         shell_windows_taskbar_hwnd,
@@ -245,6 +275,209 @@ def set_wallpaper(guest, path: str, style: str) -> None:
         SPI_SETDESKWALLPAPER, 0, path, SPIF_UPDATEINIFILE | SPIF_SENDWININICHANGE
     )
     guest.sync()
+
+
+# Desktop icons. A fake icon is a folder on the desktop with a desktop.ini (see
+# experiments/desktop-icons/README.md). The list is read and changed through shared memory, because
+# Explorer owns it and a private pointer can hang the agent.
+ITEM_TEXT_AT = 256  # where an item's label goes in the shared block
+ITEM_POINT_AT = 512  # where an item's position goes in the shared block
+ITEM_TEXT_MAX = 200
+
+
+@contextmanager
+def shared_block(guest):
+    """A 4 KB block every process can reach, freed when the caller leaves the block."""
+    address = guest.kernel32.VirtualAlloc(
+        0, 4096, MEM_COMMIT | MEM_RESERVE | VA_SHARED, PAGE_READWRITE
+    ).value
+    if not address:
+        raise GuestError(
+            "the guest could not allocate shared memory for the desktop list"
+        )
+    try:
+        yield address
+    finally:
+        guest.kernel32.VirtualFree(address, 0, MEM_RELEASE)
+
+
+def desktop_items(guest) -> dict[str, tuple[str, int, int, int]]:
+    """{label.casefold(): (label, index, x, y)} for every item on the desktop.
+
+    Keyed ignoring case, because Explorer may show a label in other capitals than the folder's name.
+    Indices change when an item is removed or the list is refreshed, so look items up by label.
+    """
+    user32, kernel32 = guest.user32, guest.kernel32
+    _taskbar, _progman, desktop_items_icons_hwnd = shell_windows(guest)
+    if not desktop_items_icons_hwnd:
+        raise GuestError("the desktop icon list wasn't found")
+    items = {}
+    with shared_block(guest) as memory:
+        count = user32.SendMessageA(
+            desktop_items_icons_hwnd, LVM_GETITEMCOUNT, 0, 0
+        ).value
+        for index in range(count):
+            item = struct.pack(
+                "<IiiIIIiiI",
+                LVIF_TEXT,
+                index,
+                0,
+                0,
+                0,
+                memory + ITEM_TEXT_AT,
+                ITEM_TEXT_MAX,
+                0,
+                0,
+            )
+            kernel32.RtlMoveMemory(memory, item, len(item))
+            user32.SendMessageA(
+                desktop_items_icons_hwnd, LVM_GETITEMTEXTA, index, memory
+            )
+            text = kernel32.RtlMoveMemory(
+                Out(ITEM_TEXT_MAX), memory + ITEM_TEXT_AT, ITEM_TEXT_MAX
+            ).buffers[0]
+            label = text.split(b"\0", 1)[0].decode("cp1252", errors="replace")
+            user32.SendMessageA(
+                desktop_items_icons_hwnd,
+                LVM_GETITEMPOSITION,
+                index,
+                memory + ITEM_POINT_AT,
+            )
+            x, y = struct.unpack(
+                "<ii",
+                kernel32.RtlMoveMemory(Out(8), memory + ITEM_POINT_AT, 8).buffers[0],
+            )
+            items[label.casefold()] = (label, index, x, y)
+    return items
+
+
+def make_icon_folder(
+    guest,
+    make_icon_folder_icon_label: str,
+    make_icon_folder_icon_file: str,
+    make_icon_folder_icon_index: int,
+) -> None:
+    """The folder, its desktop.ini, the attributes, then SHCNE_MKDIR. Nothing else is notified."""
+    folder = rf"{DESKTOP_FOLDER}\{make_icon_folder_icon_label}"
+    ini = rf"{folder}\desktop.ini"
+    guest.kernel32.CreateDirectoryA(folder, 0)
+    guest.put_file(
+        ini,
+        (
+            "[.ShellClassInfo]\r\n"
+            f"IconFile={make_icon_folder_icon_file}\r\n"
+            f"IconIndex={make_icon_folder_icon_index}\r\n"
+        ).encode("cp1252"),
+    )
+    guest.kernel32.SetFileAttributesA(
+        ini, FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM
+    )
+    guest.kernel32.SetFileAttributesA(folder, FILE_ATTRIBUTE_SYSTEM)
+    # Only SHCNE_MKDIR. SHCNE_UPDATEDIR brings all seven stock icons back on a blank desktop
+    # (experiments/desktop-icons/README.md, "On the blank desktop"), and so does SHCNE_ASSOCCHANGED.
+    guest.shell32.SHChangeNotify(SHCNE_MKDIR, SHCNF_PATHA | SHCNF_FLUSH, folder, 0)
+
+
+def remove_icon_folder(guest, remove_icon_folder_icon_label: str) -> None:
+    """Clear the attributes, delete desktop.ini, RemoveDirectoryA, then SHCNE_RMDIR."""
+    folder = rf"{DESKTOP_FOLDER}\{remove_icon_folder_icon_label}"
+    ini = rf"{folder}\desktop.ini"
+    guest.kernel32.SetFileAttributesA(ini, 0)
+    guest.kernel32.DeleteFileA(ini)
+    guest.kernel32.SetFileAttributesA(folder, 0)
+    guest.kernel32.RemoveDirectoryA(folder)
+    # SHCNE_RMDIR only, for the reason make_icon_folder gives.
+    guest.shell32.SHChangeNotify(SHCNE_RMDIR, SHCNF_PATHA | SHCNF_FLUSH, folder, 0)
+
+
+def place_item(guest, place_item_icon_label: str, x: int, y: int) -> None:
+    """LVM_SETITEMPOSITION on the item with this label, found fresh each time."""
+    place_item_icon_items = desktop_items(guest)
+    found = place_item_icon_items.get(place_item_icon_label.casefold())
+    if found is None:
+        raise GuestError(
+            f"{place_item_icon_label!r} isn't on the desktop, so it can't be placed"
+        )
+    _label, index, _x, _y = found
+    _taskbar, _progman, place_item_icons_hwnd = shell_windows(guest)
+    guest.user32.SendMessageA(
+        place_item_icons_hwnd, LVM_SETITEMPOSITION, index, lparam_xy(x, y)
+    )
+
+
+def delete_items(guest, keep: set[str]) -> list[str]:
+    """LVM_DELETEITEM every item whose label is not in `keep` (compared ignoring case).
+
+    Returns the labels deleted, in the order the list showed them.
+    """
+    delete_items_icon_items = desktop_items(guest)
+    _taskbar, _progman, delete_items_icons_hwnd = shell_windows(guest)
+    keep_keys = {label.casefold() for label in keep}
+    doomed = sorted(
+        (
+            entry
+            for key, entry in delete_items_icon_items.items()
+            if key not in keep_keys
+        ),
+        key=lambda entry: entry[1],
+        reverse=True,  # the last index first, so one delete doesn't shift the next
+    )
+    for _label, index, _x, _y in doomed:
+        guest.user32.SendMessageA(delete_items_icons_hwnd, LVM_DELETEITEM, index, 0)
+    return [entry[0] for entry in reversed(doomed)]
+
+
+def clear_item_state(guest) -> None:
+    """Clear the focus box and the selection of every item (LVM_SETITEMSTATE on index -1).
+
+    Measured: it returned 1 and cleared a focus box (experiments/desktop-icons/README.md).
+    """
+    _taskbar, _progman, clear_item_state_icons_hwnd = shell_windows(guest)
+    with shared_block(guest) as memory:
+        item = struct.pack(
+            "<IiiIIIiiI",
+            LVIF_STATE,
+            0,
+            0,
+            0,
+            LVIS_FOCUSED | LVIS_SELECTED,
+            0,
+            0,
+            0,
+            0,
+        )
+        guest.kernel32.RtlMoveMemory(memory, item, len(item))
+        guest.user32.SendMessageA(
+            clear_item_state_icons_hwnd, LVM_SETITEMSTATE, -1, memory
+        )
+
+
+def show_icon_list(guest, shown: bool) -> None:
+    """Show the desktop's icon list, or hide it again (the blank start hides it).
+
+    Measured: with the list shown and the stock items deleted, a fake icon shows alone, and
+    hiding the list again after the last one keeps the stock items away
+    (experiments/desktop-icons/README.md).
+    """
+    _taskbar, _progman, show_icon_list_icons_hwnd = shell_windows(guest)
+    if show_icon_list_icons_hwnd:
+        guest.user32.ShowWindow(
+            show_icon_list_icons_hwnd, SW_SHOW if shown else SW_HIDE
+        )
+
+
+def check_guest_image(
+    guest, check_guest_image_icon_file: str, check_guest_image_icon_index: int
+) -> None:
+    """Raise UsageError unless the guest file has an icon at that index (ExtractIconA, then DestroyIcon)."""
+    hicon = guest.shell32.ExtractIconA(
+        0, check_guest_image_icon_file, check_guest_image_icon_index
+    ).value
+    if hicon in (NO_ICON, NOT_ICON_FILE):
+        raise UsageError(
+            f"{check_guest_image_icon_file} has no icon {check_guest_image_icon_index}"
+        )
+    guest.user32.DestroyIcon(hicon)
 
 
 # The taskbar's children, in the order apply_desktop hides them after the clock,
@@ -464,7 +697,10 @@ def hide_pointer(guest) -> None:
     try:
         for shape in POINTER_SHAPES:
             # SetSystemCursor takes over the handle it's given, so each gets a copy.
-            if not user32.SetSystemCursor(user32.CopyIcon(empty).value, shape).value:
+            copy = user32.CopyIcon(empty).value
+            if not user32.SetSystemCursor(copy, shape).value:
+                # The call did not take the copy, so it is still ours to destroy.
+                user32.DestroyCursor(copy)
                 raise DesktopError(
                     [f"SetSystemCursor failed for pointer shape {shape}"],
                     "the pointer failed:",

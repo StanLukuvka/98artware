@@ -272,23 +272,35 @@ which disc it is (edition and language, not the key).
 
 There are two kinds.
 
-**Unit tests** need no VM. They run against stand-in guests that answer like Windows would:
+**Unit tests** need no VM. They run against stand-in guests that answer like Windows would. Run
+the quick suite while you work. It skips the VM files and the slow tests, and prints one line
+saying what it left out:
 
 ```bash
-uv run python -m pytest core/tests setup/tests -q --ignore=core/tests/test_stage.py --ignore=core/tests/test_stage_scenes.py --ignore=core/tests/test_qemu.py
+uv run python -m pytest -q
 ```
+
+Run the unit suite before you push. It is what CI runs:
+
+```bash
+uv run python -m pytest --suite=unit -q
+```
+
+`-m <area>` runs one area: `anim`, `actions`, `guest`, `serve`, `output`, `cli`, `setup`, `docs`
+or `meta`. Slow tests carry the `slow` mark and stay out of the quick suite.
 
 **VM tests** drive the real prepared image through the VM service, including real renders.
 Start the VM first with `uv run art98 vm start`. They skip without a prepared image in `work/`
 (or the folder `ART98_TEST_WORK` names), and when the VM service is not running:
 
 ```bash
-uv run python -m pytest core/tests/test_stage.py core/tests/test_stage_scenes.py -q
+uv run python -m pytest --suite=vm -m stage -q
 ```
 
 Two more files need a tool and skip without it. `core/tests/test_qemu.py` runs real QEMU with
 no Windows (boot chain, QMP, snapshots) and needs `qemu-system-i386`, mtools and a built
-`guest/`. `core/tests/test_agent_wine.py` runs the real `agent.exe` under Wine.
+`guest/`. Run it with `uv run python -m pytest --suite=vm -m qemu -q`.
+`core/tests/test_agent_wine.py` runs the real `agent.exe` under Wine.
 
 ### Which tests a change needs
 
@@ -320,8 +332,13 @@ uv run ruff check .
 uv run ruff format --check core setup tools
 ```
 
-and the unit tests, after building `guest/` with mingw so the checks on the guest programs run. CI
-has no VM and no QEMU, so the VM tests skip there. A green CI run does
+and the unit tests, after building `guest/` with mingw so the checks on the guest programs run:
+
+```bash
+uv run python -m pytest --suite=unit -q
+```
+
+CI has no VM and no QEMU; `--suite=unit` leaves the VM files out. A green CI run does
 not show that a change works on Windows 98.
 
 ### If you could not run the VM tests
@@ -344,6 +361,8 @@ VM tests: not run (no prepared image on this machine)
 - A test that needs a tool skips itself when the tool is missing. A VM test is marked `stage`
   and releases the VM when it ends, so a failing test never leaves it locked.
 - A fix comes with a test that fails without it.
+- A new test file needs an entry in `AREAS` in `core/tests/suites.py`. A new test that takes 0.3 s
+  or more goes in `SLOW` in the same file.
 
 ## Code style
 

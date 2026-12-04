@@ -4,9 +4,11 @@ import hashlib
 import importlib.util
 import inspect
 import json
+import math
 import re
 import shutil
 import struct
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -75,6 +77,16 @@ class FakeGuest:
         self.rows.setdefault(parent, []).append(
             Window(hwnd, pid, True, rect, class_name, title)
         )
+
+    def move_window(self, hwnd, rect):
+        # A new Window each time, as the bridge's windows() gives: a listing taken
+        # before the move keeps the old rect.
+        self.rects[hwnd] = rect
+        for rows in self.rows.values():
+            rows[:] = [
+                replace(window, rect=rect) if window.hwnd == hwnd else window
+                for window in rows
+            ]
 
     def handle(self, dll, function, args):
         self.calls.append((function, args))
@@ -486,6 +498,166 @@ def test_an_instant_animation_takes_one_frame(guest, scene):
 def test_two_pointer_animations_in_one_play_are_refused(scene):
     with pytest.raises(ValueError, match="pointer"):
         scene.play(Click((1, 1)), Glide((2, 2)))
+
+
+class Drive(Animation):
+    """An animation that only declares the fields it drives, for the clash tests."""
+
+    def __init__(self, target, fields, **kwargs):
+        super().__init__(target, **kwargs)
+        self.fields = frozenset(fields)
+
+
+def test_two_motions_driving_one_field_of_a_window_are_refused_before_frame_one(
+    guest, scene
+):
+    pad = notepad(guest, scene)
+    with pytest.raises(UsageError, match="both drive x of Notepad"):
+        scene.play(Drive(pad, {"x"}), Drive(pad, {"x", "y"}))
+    assert scene.recorder.count == 0
+
+
+def test_the_clash_error_names_the_two_animations_and_what_to_do(guest, scene):
+    pad = notepad(guest, scene)
+    with pytest.raises(UsageError) as caught:
+        scene.play(Drive(pad, {"y"}), Drive(pad, {"x", "y"}))
+    text = str(caught.value)
+    assert "Drive and Drive both drive y of Notepad" in text
+    assert "put them in a Succession, or in separate play calls" in text
+
+
+def test_a_teleport_inside_a_motion_on_the_same_fields_is_refused(guest, scene):
+    pad = notepad(guest, scene)
+    with pytest.raises(UsageError, match="Drive and Teleport both drive x, y"):
+        scene.play(Drive(pad, {"x", "y"}, run_time=1), Teleport(pad, (300, 300)))
+    assert scene.recorder.count == 0
+
+
+def test_two_teleports_of_one_window_at_one_time_are_refused(guest, scene):
+    pad = notepad(guest, scene)
+    with pytest.raises(UsageError, match="both drive x, y"):
+        scene.play(Teleport(pad, (300, 300)), Teleport(pad, (310, 300)))
+
+
+def test_a_teleport_and_a_motion_on_other_fields_share_a_play(guest, scene):
+    pad = notepad(guest, scene)
+    scene.play(
+        Teleport(pad, size=(300, 200)),
+        pad.animate.shift(10 * DOWN)(run_time=0.2),
+    )
+    assert pad.width == 300 and pad.height == 200
+
+
+def test_a_size_change_and_a_place_motion_of_one_window_share_a_play(guest, scene):
+    pad = notepad(guest, scene)
+    scene.play(
+        pad.animate.resize(300, 200)(run_time=0.2),
+        Drive(pad, {"x", "y"}, run_time=0.2),
+    )
+    assert scene.recorder.count == 6
+
+
+def test_a_teleport_before_a_motion_in_a_succession_is_allowed(guest, scene):
+    pad = notepad(guest, scene)
+    scene.play(
+        Succession(Teleport(pad, (300, 300)), Drive(pad, {"x", "y"}, run_time=0.2))
+    )
+    assert scene.recorder.count == 6
+
+
+def test_a_motion_before_a_teleport_in_a_succession_is_allowed(guest, scene):
+    pad = notepad(guest, scene)
+    scene.play(
+        Succession(Drive(pad, {"x", "y"}, run_time=0.2), Teleport(pad, (300, 300)))
+    )
+    assert scene.recorder.count == 6
+
+
+def test_a_teleport_inside_a_hop_in_one_play_is_refused_before_frame_one(guest, scene):
+    pad = notepad(guest, scene)
+    with pytest.raises(UsageError, match="Hop and Teleport both drive x, y of Notepad"):
+        scene.play(Hop(pad), Succession(Wait(0.2), Teleport(pad, (300, 300))))
+    assert scene.recorder.count == 0
+
+
+def test_a_teleport_after_a_hop_ends_in_one_play_is_allowed(guest, scene):
+    pad = notepad(guest, scene)
+    scene.play(Hop(pad), Succession(Wait(0.8), Teleport(pad, (300, 300))))
+    assert scene.recorder.count == 24
+
+
+def test_two_motions_on_different_windows_do_not_clash(guest, scene):
+    pad = notepad(guest, scene)
+    scene.play(Drive(pad, {"x"}), Drive(Box(), {"x"}))
+    assert scene.recorder.count == 30
+
+
+def test_two_shifts_of_one_window_on_one_axis_are_refused(guest, scene):
+    pad = notepad(guest, scene)
+    with pytest.raises(UsageError, match="both drive x of Notepad"):
+        scene.play(pad.animate.shift(10 * RIGHT), pad.animate.shift(20 * RIGHT))
+
+
+def test_a_shift_on_each_axis_of_one_window_share_a_play(guest, scene):
+    pad = notepad(guest, scene)
+    scene.play(pad.animate.shift(10 * RIGHT), pad.animate.shift(10 * DOWN))
+    assert guest.rects[0x10] == (102, 98, 702, 509)
+
+
+def test_an_animate_in_a_group_that_begins_late_is_refused_after_its_first_frames(
+    guest, scene
+):
+    pad = notepad(guest, scene)
+    late = pad.animate.shift(10 * RIGHT)(run_time=0.5)
+    with pytest.raises(UsageError, match="both drive x of Notepad"):
+        scene.play(LaggedStart(Drive(pad, {"x"}, run_time=1), late, lag_ratio=0.5))
+    assert scene.recorder.count == 14
+
+
+def test_a_succession_of_two_motions_on_one_window_with_one_field_is_allowed(
+    guest, scene
+):
+    pad = notepad(guest, scene)
+    scene.play(
+        Succession(
+            Drive(pad, {"x"}, run_time=0.2),
+            Drive(pad, {"x"}, run_time=0.2),
+        )
+    )
+    assert scene.recorder.count == 12
+
+
+def test_an_animate_played_once_with_no_change_is_refused_when_it_clashes_later(
+    guest, scene
+):
+    pad = notepad(guest, scene)
+    still = pad.animate.move_to(
+        pad.point()
+    )  # absolute: a no-op while the window stays put
+    scene.play(still(run_time=0.2))
+    scene.play(Teleport(pad, (300, 300)))
+    before = scene.recorder.count
+    late = still(run_time=0.5)
+    with pytest.raises(UsageError, match="both drive x of Notepad"):
+        scene.play(LaggedStart(Drive(pad, {"x"}, run_time=1), late, lag_ratio=0.5))
+    assert scene.recorder.count - before == 14
+
+
+def test_a_reused_animate_does_not_refuse_a_group_it_does_not_clash_with(guest, scene):
+    pad = notepad(guest, scene)
+    slide = pad.animate.shift(10 * RIGHT)(run_time=0.2)
+    scene.play(slide)
+    LaggedStart(slide, Drive(pad, {"x"}, run_time=1), lag_ratio=0)  # must not raise
+
+
+def test_a_clash_with_an_animate_that_finishes_in_the_same_frame_is_still_refused(
+    guest, scene
+):
+    pad = notepad(guest, scene)
+    first = pad.animate.shift(10 * RIGHT)(run_time=0.29)
+    second = pad.animate.shift(10 * RIGHT)(run_time=0.5)
+    with pytest.raises(UsageError, match="both drive x of Notepad"):
+        scene.play(first, Succession(Wait(0.28), second))
 
 
 def test_play_needs_an_animation(scene):
@@ -2136,6 +2308,73 @@ def test_code_between_section_calls_is_refused_in_a_full_run(
         run_sections(After, tmp_path / "caps", guest)
 
 
+def test_a_window_opened_between_sections_raises(guest, tmp_path, monkeypatch):
+    scene_class = three_sections(guest, tmp_path, monkeypatch, [])
+
+    class Opens(scene_class):
+        def construct(self):
+            self.section("one", self.one)
+            guest.add_window(
+                0x41, "Notepad", (0, 0, 300, 300), "Untitled - Notepad", pid=7001
+            )
+            self.section("two", self.two)
+
+    with pytest.raises(
+        UsageError,
+        match=r"code between section\(\) calls.*'Notepad' window 'Untitled - Notepad' opened",
+    ):
+        run_sections(Opens, tmp_path / "caps", guest)
+
+
+def test_a_window_moved_between_sections_raises(guest, tmp_path, monkeypatch):
+    scene_class = three_sections(guest, tmp_path, monkeypatch, [])
+
+    class Moves(scene_class):
+        def construct(self):
+            self.section("one", self.one)
+            guest.move_window(0x30, (70, 60, 370, 280))
+            self.section("two", self.two)
+
+    with pytest.raises(
+        UsageError,
+        match=r"code between section\(\) calls.*'Art98View' window 'Flower' "
+        r"moved from \(60, 60, 360, 280\) to \(70, 60, 370, 280\)",
+    ):
+        run_sections(Moves, tmp_path / "caps", guest)
+
+
+def test_a_window_closed_between_sections_raises(guest, tmp_path, monkeypatch):
+    scene_class = three_sections(guest, tmp_path, monkeypatch, [])
+
+    class Closes(scene_class):
+        def construct(self):
+            self.section("one", self.one)
+            guest.close_window(0x30)
+            self.section("two", self.two)
+
+    with pytest.raises(
+        UsageError,
+        match=r"code between section\(\) calls.*'Art98View' window 'Flower' closed",
+    ):
+        run_sections(Closes, tmp_path / "caps", guest)
+
+
+def test_a_window_listing_read_between_sections_with_nothing_changed_passes(
+    guest, tmp_path, monkeypatch
+):
+    scene_class = three_sections(guest, tmp_path, monkeypatch, [])
+
+    class Reads(scene_class):
+        def construct(self):
+            self.section("one", self.one)
+            self.guest.windows()
+            self.section("two", self.two)
+            self.section("three", self.three)
+
+    scene, _, _ = run_sections(Reads, tmp_path / "caps", guest)
+    assert scene.sections == [("one", 0.0), ("two", 1.0), ("three", 3.0)]
+
+
 def test_two_full_runs_write_the_same_meta_bytes(guest, tmp_path, monkeypatch):
     *_, caps = full_run(guest, tmp_path, monkeypatch, [])
     first = {p.name: p.read_bytes() for p in caps.glob("*.meta.json")}
@@ -3245,3 +3484,65 @@ def test_the_solo_check_makes_no_guest_call_before_it_passes(
         with pytest.raises(UsageError):
             run_sections(scene_class, caps, guest, only="three")
         assert guest.calls == []
+
+
+def test_the_line_mask_cache_is_empty_at_the_start_of_a_render(guest):
+    seen = []
+
+    class Probe(Scene):
+        def construct(self):
+            seen.append(dict(self._line_masks))
+
+    scene = Probe()
+    scene._line_masks[("stale",)] = 1  # left over from an earlier render
+    scene.run(FakeSession(guest), FakeVideo(guest))
+    assert seen == [{}]
+
+
+def test_the_line_mask_cache_is_empty_after_a_render_that_finished(guest):
+    class Fills(Scene):
+        def construct(self):
+            self._line_masks[("logfont",)] = b"x" * 60
+
+    scene = Fills()
+    scene.run(FakeSession(guest), FakeVideo(guest))
+    assert scene._line_masks == {}
+
+
+def test_the_line_mask_cache_is_empty_after_a_render_that_failed(guest):
+    class Fails(Scene):
+        def construct(self):
+            self._line_masks[("logfont",)] = b"x" * 60
+            raise RuntimeError("the scene broke")
+
+    scene = Fails()
+    with pytest.raises(RuntimeError, match="the scene broke"):
+        scene.run(FakeSession(guest), FakeVideo(guest))
+    assert scene._line_masks == {}
+
+
+def test_a_state_path_that_is_a_folder_is_a_missing_file_that_says_so(guest, tmp_path):
+    folder = tmp_path / "state-folder"
+    folder.mkdir()
+
+    class OnFolder(Stage):
+        state = folder
+
+    with pytest.raises(MissingFile, match="is not a readable file") as error:
+        OnFolder()._hashes()
+    assert str(folder) in str(error.value)
+
+
+@pytest.mark.parametrize("run_time", [-1, math.nan, math.inf])
+def test_a_play_run_time_that_is_negative_or_not_finite_is_refused(scene, run_time):
+    probe = Probe(run_time=0.5, rate_func=linear)
+    with pytest.raises(UsageError, match="run_time must be a number >= 0"):
+        scene.play(probe, run_time=run_time)
+    assert scene.recorder.count == 0 and probe.log == []
+
+
+@pytest.mark.parametrize("duration", [-0.5, math.nan])
+def test_a_wait_duration_that_is_negative_or_not_finite_is_refused(scene, duration):
+    with pytest.raises(UsageError, match="duration must be a number >= 0"):
+        scene.wait(duration)
+    assert scene.recorder.count == 0

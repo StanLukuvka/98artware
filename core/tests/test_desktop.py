@@ -216,7 +216,19 @@ def test_blank_says_so_when_a_pointer_shape_will_not_swap():
     guest.do_SetSystemCursor = lambda handle, shape: CallResult(0, 0, [])
     with pytest.raises(desktop.DesktopError, match="SetSystemCursor failed for"):
         desktop.apply_desktop(guest, desktop.BLANK_DESKTOP_PARTS)
-    assert guest.named("DestroyCursor") == [("DestroyCursor", (EMPTY,))]
+    # the stand-in's CopyIcon returns the empty cursor, so the copy and the empty one both show
+    assert guest.named("DestroyCursor") == [("DestroyCursor", (EMPTY,))] * 2
+
+
+def test_a_failed_pointer_swap_destroys_the_copy_it_made():
+    guest = DesktopGuest()
+    copies = iter(range(0x900, 0x910))
+    guest.do_CopyIcon = lambda handle: CallResult(next(copies), 0, [])
+    guest.do_SetSystemCursor = lambda handle, shape: CallResult(0, 0, [])
+    with pytest.raises(desktop.DesktopError, match="SetSystemCursor failed for"):
+        desktop.apply_desktop(guest, desktop.BLANK_DESKTOP_PARTS)
+    destroyed = [args[0] for _name, args in guest.named("DestroyCursor")]
+    assert destroyed == [0x900, EMPTY]
 
 
 def test_desktop_error_is_a_guest_error():

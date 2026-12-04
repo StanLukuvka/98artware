@@ -5,13 +5,14 @@ All notable changes to art98 are listed here. The format follows
 [semantic versioning](https://semver.org/). Before 0.1.0 the work was logged in
 [build history](docs/archive/build-history.md).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-04
 
 A scene's sections can be rendered alone, and every window a scene sees is now a prop. A scene
 written for 0.2.0 needs edits; see "Changed" and "Removed".
 
 ### Added
 
+- `DesktopIcon` puts a fake icon on the desktop, with a Windows image or an `.ico` or 32x32 `.png` you give. A state file's `desktop.icons` holds them, and `get_state` captures them.
 - `art98 render FILE --section NAME` renders one section from the state a full render captured at
   its boundary, into `<Scene>-<NAME>.mp4`. The captures are in
   `<scene file stem>.<Scene>.sections/` beside the scene's file, and a stale one is refused. See
@@ -40,6 +41,13 @@ written for 0.2.0 needs edits; see "Changed" and "Removed".
   `clock`), and writing one of those gives a warning. The options are applied after every revert
   and survive a colour change. See [Desktop options](docs/scenes/scene-api.md#desktop-options).
 
+- `BigText`, a scene object that draws Windows' own text at a whole-number scale in a `Picture`
+  window. See [BigText](docs/scenes/scene-api.md#bigtext).
+- `Hop` and `Shake` move a real window each frame. `Hop` rises, hangs, falls and lands in a
+  measured 15-frame curve at 24 fps, with `height` and `bounce`; it takes no `rate_func`.
+  `Shake` jitters a window with seeded per-frame offsets that end at rest, with `amplitude`,
+  `duration`, `axes` and `seed`. See [Window motion](docs/scenes/animations.md#window-motion).
+
 ### Changed
 
 - A window now ends only through `Close`. A window that goes any other way (the X button, a menu's
@@ -62,6 +70,13 @@ written for 0.2.0 needs edits; see "Changed" and "Removed".
 - The desktop is resolved once, when `run` starts, and every revert in that run uses the result.
   Changing `self.desktop` during a run raises `UsageError`: set it before `run`. A second `run`
   of the same scene resolves again.
+- A `play` now refuses two motions that drive the same field (x, y, width, height) of one window
+  at overlapping times, including inside groups, with `UsageError`. Two `.animate` shifts of one
+  window in one `play` were allowed before and now raise. A shift and a resize still share a
+  play. See [Two motions on one window](docs/scenes/animations.md#two-motions-on-one-window).
+- Code between `section()` calls that opens, closes or moves a window now raises `UsageError`, as
+  frames and props already did. The check compares the guest's visible top-level windows at each
+  section boundary.
 
 ### Removed
 
@@ -87,6 +102,22 @@ written for 0.2.0 needs edits; see "Changed" and "Removed".
   1024x768, and off the bottom at 640x480.
 - `set_display_mode` raises `BridgeError` for a mode that takes effect only after a restart
   (640x480 at 4 bits per pixel), instead of returning as if it had switched.
+- The old-AGENT.EXE warning from `art98 render` and `art98 ping` now compares the guest's
+  AGENT.EXE with `guest/build/agent.exe` by content, instead of comparing dates. It no longer
+  fires after a commit, move or unpack that left the agent unchanged.
+- A Dialog whose text or title isn't a str now gets a UsageError that says so, instead of a
+  TypeError from inside art98.
+
+### Known limits
+
+- In a solo section run, the taskbar clock can show another minute, and a caret can blink at a
+  different point, from the full run.
+- Notepad's horizontal scroll range is not captured, so a solo section can differ in that bar.
+- A prop kept in `self.<attr>` by an earlier section is missing in a solo run. Rebuild it in the
+  section method with `prop(id)`.
+- A wallpaper set by a raw guest call is not captured.
+- Agent frames over 16384 bytes are truncated.
+- Pending calls are not failed when the agent crashes.
 
 ## [0.2.0] - 2026-11-16
 
@@ -267,5 +298,6 @@ runs from a checkout with `uv run`.
 
 See [status](docs/status.md) for the open work.
 
+[0.3.0]: https://github.com/StanLukuvka/98artware/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/StanLukuvka/98artware/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/StanLukuvka/98artware/releases/tag/v0.1.0
