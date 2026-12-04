@@ -179,6 +179,24 @@ def test_release_does_not_stop_serve(served):
     assert served.thread.is_alive()
 
 
+def test_a_bare_newline_on_the_agent_channel_gets_badframe_and_the_link_stays_up(
+    served,
+):
+    from art98.guest.protocol import frame, unframe
+
+    owner, line = talk(served, "control")
+    assert line == "ok"
+    sock, line = talk(served, "agent")
+    assert line == "ok"
+    reader = sock.makefile("rb")
+    sock.sendall(b"\n")  # an empty line is not a frame
+    assert unframe(reader.readline().rstrip(b"\n")) == b"! BADFRAME"
+    sock.sendall(frame(b"7 PING") + b"\n")  # the link still answers
+    assert unframe(reader.readline().rstrip(b"\n")).startswith(b"7 OK")
+    sock.close()
+    owner.close()
+
+
 def test_serve_exits_when_the_vm_dies(served):
     served.vm.running = False
     served.thread.join(5)

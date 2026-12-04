@@ -24,7 +24,7 @@ from art98.output.gif import (
     GifOptions,
     write_gif,
 )
-from art98.output.recorder import Recorder, RecorderError, ppm_size
+from art98.output.recorder import Recorder, RecorderError, make_folder, ppm_size
 from art98.session import Session
 
 needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg")
@@ -730,3 +730,70 @@ def test_a_gif_source_named_with_a_dash_reaches_ffmpeg_as_an_absolute_path(
         write_gif(Path("-in.mkv"), tmp_path / "out.gif", GifOptions())
     source = seen[0][seen[0].index("-i") + 1]
     assert source == str((tmp_path / "-in.mkv").resolve())
+
+
+def test_make_folder_makes_the_folder_and_its_parents(tmp_path):
+    make_folder(tmp_path / "a" / "b" / "x.mp4")
+    assert (tmp_path / "a" / "b").is_dir()
+    assert not (tmp_path / "a" / "b" / "x.mp4").exists()
+
+
+def test_make_folder_names_the_path_when_a_file_is_in_the_way(tmp_path):
+    (tmp_path / "out").write_bytes(b"a file")
+    with pytest.raises(RecorderError, match="can't write .*out.x.mp4.*can't be made"):
+        make_folder(tmp_path / "out" / "x.mp4")
+
+
+@needs_ffmpeg
+def test_a_cut_into_a_missing_folder_makes_the_folder_before_recording(
+    session, tmp_path
+):
+    with session.record(tmp_path / "out.mp4", output_fps=10) as video:
+        video.frame()
+        video.cut(tmp_path / "clips" / "intro.mp4")
+        assert (tmp_path / "clips").is_dir()
+        video.frame(hold=2)
+    assert frames(tmp_path / "clips" / "intro.mp4") == 2
+
+
+@needs_ffmpeg
+def test_render_makes_a_missing_output_and_gif_folder(session, tmp_path):
+    class Plain:
+        output_fps = 10
+
+        def run(self, session, video):
+            video.frame(hold=2)
+
+    out = render_module.render(
+        Plain(),
+        tmp_path / "new" / "x.mp4",
+        gif=tmp_path / "gifs" / "deeper" / "x.gif",
+        session=session,
+    )
+    assert frames(out) == 2
+    assert (tmp_path / "gifs" / "deeper" / "x.gif").is_file()
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize(
+    "output, gif, blocked",
+    [
+        ("blocked/out.mp4", None, "blocked"),
+        ("out.mp4", "blocked/x.gif", "blocked"),
+    ],
+)
+def test_render_refuses_a_folder_that_is_a_file_before_any_guest_work(
+    session, tmp_path, output, gif, blocked
+):
+    class Never:
+        output_fps = 10
+
+        def run(self, session, video):
+            raise AssertionError("nothing may be recorded")
+
+    (tmp_path / blocked).write_bytes(b"a file")
+    with pytest.raises(RecorderError, match=f"can't write .*{blocked}"):
+        render_module.render(
+            Never(), tmp_path / output, gif=gif and tmp_path / gif, session=session
+        )
+    assert sorted(p.name for p in tmp_path.iterdir()) == [blocked]
