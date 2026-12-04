@@ -68,6 +68,7 @@ To change art98 itself, read [Contributing](../CONTRIBUTING.md), the
 | [AGENTS.md](../AGENTS.md) | The same for coding agents, with the house rules spelled out. |
 | [Repo tour](tour.md) | Every folder and file in reading order, with what each does and where it is explained. |
 | [Status](status.md) | What works, what is open, and the bugs on hold. Start here when picking work up. |
+| [How Kiro was used](kiroween.md) | A summary of the Kiro runs that built art98, kept for the Kiroween 2026 hackathon. |
 | [Changelog](../CHANGELOG.md) | What each release holds, and its known limits. |
 | [Release checklist](release-checklist.md) | A hand-run list for checking a release: clean clone, renders, frames, the VM service, tests, tree hygiene. |
 
