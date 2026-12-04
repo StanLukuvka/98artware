@@ -46,6 +46,7 @@ AREAS = {
     "test_protocol": "guest",
     "test_qemu_lifecycle": "guest",
     "test_recorder": "output",
+    "test_remote": "cli",
     "test_scene_deps_properties": "anim",
     "test_serve": "serve",
     "test_service": "serve",
