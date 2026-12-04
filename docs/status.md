@@ -1,6 +1,6 @@
 # Status
 
-Last updated 2026-12-05. Release 0.4.0 is out (2026-12-04), a few hours after 0.3.0. This page says
+Last updated 2026-12-05. Release 0.4.1 is out (2026-12-05), after 0.3.0 and 0.4.0 on 2026-12-04. This page says
 what works, what is open and which bugs are on hold. The dated build diary is in
 [build history](archive/build-history.md); release notes are in the [changelog](../CHANGELOG.md).
 
