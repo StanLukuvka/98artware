@@ -212,7 +212,7 @@ Every page is listed in [docs/README.md](docs/README.md).
 
 ## Status
 
-The version is 0.3.0, on the `dev` branch and not tagged as a release yet. The [changelog](CHANGELOG.md) has what each release changed, and
+The version is 0.4.1, tagged as `v0.4.1`. The [changelog](CHANGELOG.md) has what each release changed, and
 [docs/status.md](docs/status.md) has what is built, what is next, and the
 [known bugs](docs/status.md#known-bugs-on-hold).
 
